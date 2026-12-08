@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.tools/
+*.local
+.DS_Store
+Thumbs.db
+trial-receipt.png
+coverage/
+.vite/

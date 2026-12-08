@@ -1,0 +1,25 @@
+{
+  "name": "error-free-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ботобар — error-free bot. Тестовое для MOX.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  },
+  "dependencies": {
+    "modern-screenshot": "^4.7.0"
+  }
+}

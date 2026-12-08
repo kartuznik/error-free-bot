@@ -2,8 +2,8 @@ const VISIBLE_MS = 4000;
 const LEAVE_MS = 180;
 
 interface ToastState {
-  timer: number;
-  leaveTimer: number;
+  hideDelayId: number;
+  leaveDelayId: number;
   generation: number;
   listening: boolean;
   onDoc: (event: Event) => void;
@@ -18,7 +18,7 @@ function prefersStill(): boolean {
 function hideStatusToast(toast: HTMLElement): void {
   const state = states.get(toast);
   if (state) {
-    window.clearTimeout(state.timer);
+    window.clearTimeout(state.hideDelayId);
     if (state.listening) {
       document.removeEventListener('pointerdown', state.onDoc);
       state.listening = false;
@@ -33,8 +33,8 @@ function hideStatusToast(toast: HTMLElement): void {
   }
   toast.classList.add('is-leaving');
   if (!state) return;
-  window.clearTimeout(state.leaveTimer);
-  state.leaveTimer = window.setTimeout(() => {
+  window.clearTimeout(state.leaveDelayId);
+  state.leaveDelayId = window.setTimeout(() => {
     if (state.generation !== generation) return;
     toast.hidden = true;
     toast.classList.remove('is-shown', 'is-leaving');
@@ -61,8 +61,8 @@ export function showStatusToast(toast: HTMLElement, message: string): void {
   let state = states.get(toast);
   if (!state) {
     state = {
-      timer: 0,
-      leaveTimer: 0,
+      hideDelayId: 0,
+      leaveDelayId: 0,
       generation: 0,
       listening: false,
       onDoc: (event) => {
@@ -76,12 +76,12 @@ export function showStatusToast(toast: HTMLElement, message: string): void {
 
   text.textContent = message;
   state.generation += 1;
-  window.clearTimeout(state.leaveTimer);
+  window.clearTimeout(state.leaveDelayId);
   toast.classList.remove('is-leaving');
   toast.hidden = false;
   toast.classList.add('is-shown');
-  window.clearTimeout(state.timer);
-  state.timer = window.setTimeout(() => hideStatusToast(toast), VISIBLE_MS);
+  window.clearTimeout(state.hideDelayId);
+  state.hideDelayId = window.setTimeout(() => hideStatusToast(toast), VISIBLE_MS);
   if (!state.listening) {
     document.addEventListener('pointerdown', state.onDoc);
     state.listening = true;

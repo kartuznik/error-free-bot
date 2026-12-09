@@ -19,14 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history for AI_WORKLOG time ↔ git log guard (±1h)
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # Blocking: scenario/manifest/hygiene/worklog guards. Failed test ⇒ no deploy.
       - run: npm test
       - run: npm run build
+      - run: npm run size
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

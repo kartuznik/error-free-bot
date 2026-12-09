@@ -7,3 +7,8 @@ Thumbs.db
 trial-receipt.png
 coverage/
 .vite/
+_incoming/
+botobar_cursor_pack.zip
+playwright-report/
+test-results/
+screenshots/

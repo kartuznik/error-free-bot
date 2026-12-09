@@ -3,7 +3,7 @@ export function renderHowMade(): string {
   return `
   <article class="how" id="how-made">
     <header class="topbar">
-      <a href="#/" data-nav="home">← Ботобар</a>
+      <a href="#/">← Ботобар</a>
       <span>Как это сделано</span>
     </header>
 
@@ -27,16 +27,16 @@ export function renderHowMade(): string {
     </details>
 
     <h3>Какие задачи передавались AI</h3>
-    <p>Концепция, макеты направления А, промпт исполнителю, каркас сайта, тексты ингредиентов, тесты-сторожа, PNG-чек.</p>
+    <p>Концепция, макеты, промпт исполнителю, барная сцена, тексты сценария, тесты-сторожа, PNG-чек.</p>
 
     <h3>Как формировался контекст и ставились задачи</h3>
-    <p>Роли разделены: Ефим решает, Котелок концепция, Квен промпт, Cursor код, Котелок независимая проверка. Контекст — CONCEPT, SOURCES.md, промпты в docs/prompts.</p>
+    <p>Роли разделены: Ефим решает, Котелок концепция, Квен промпт, Cursor код, Котелок независимая проверка. Контекст — CONCEPT, SOURCES, SCENARIO, промпты в docs/prompts.</p>
 
     <h3>Ключевые промпты</h3>
-    <p>См. <a href="https://github.com/kartuznik/error-free-bot/blob/main/docs/prompts/01-cursor-main.md">docs/prompts/01-cursor-main.md</a>.</p>
+    <p>См. <a href="https://github.com/kartuznik/error-free-bot/blob/main/docs/prompts/01-cursor-main.md">docs/prompts/01-cursor-main.md</a> и пакет v3.</p>
 
     <h3>Как проверялся и дорабатывался результат</h3>
-    <p>typecheck, vitest (логика + guard), сборка, пробный PNG, сканер гигиены standards. Независимую проверку UI делает Котелок.</p>
+    <p>typecheck, vitest (логика + guard), сборка, size-check, пробный PNG. Независимую проверку UI делает Котелок.</p>
 
     <h3>Где AI ошибался</h3>
     <p>На концепции всплывали цифры без источника в репозиториях — отсеяны сверкой. Пример «ключ в клиенте» на макете не был реальным случаем.</p>
@@ -46,7 +46,7 @@ export function renderHowMade(): string {
     </details>
 
     <h3>Что изменено вручную</h3>
-    <p>заполняет Ефим</p>
+    <p>Решения и апрувы Ефима по концепции, SCENARIO и промпту v3. Остальное — по журналу коммитов.</p>
 
     <h3>Время по этапам</h3>
     <p>См. AI_WORKLOG.md. Неизмеримое — «недоступно».</p>
@@ -72,7 +72,7 @@ export function renderHowMade(): string {
     <p>GitHub Pages. Базы нет; прогресс в localStorage.</p>
 
     <h3>Почему такой стек</h3>
-    <p>Нужен нулевой backend и предсказуемый деплой. Тот же лёгкий подход, что в poket_game: статика, тесты в CI, чек рисуется в браузере. Платных сервисов нет.</p>
+    <p>Нужен нулевой backend и предсказуемый деплой. Статика, тесты в CI до публикации, чек рисуется в браузере. Платных сервисов нет.</p>
 
     <h2>Репозитории</h2>
     <ul>

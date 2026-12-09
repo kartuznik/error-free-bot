@@ -9,11 +9,16 @@ import { bindRussianTypography } from './typography';
 export type ReceiptRendererKind = 'modern-screenshot' | 'canvas';
 export const RECEIPT_RENDERER: ReceiptRendererKind = 'modern-screenshot';
 
+/** Keep pixel width; compress via posterize (palette-like), not by shrinking layout. */
+export const RECEIPT_RENDER_SCALE = 1.5;
+export const RECEIPT_MAX_BYTES = 150 * 1024;
+
 export interface ReceiptBlobResult {
   readonly blob: Blob;
   readonly filename: string;
   readonly renderer: ReceiptRendererKind;
   readonly bytes: number;
+  readonly widthPx: number;
 }
 
 export function buildReceiptElement(data: ReceiptData): HTMLElement {
@@ -50,17 +55,17 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
 
   const spoiled = document.createElement('section');
   spoiled.className = 'receipt__section';
-  spoiled.innerHTML = `<h3>${bindRussianTypography('Испорченные ингредиенты')}</h3>`;
+  spoiled.innerHTML = `<h3>${bindRussianTypography('Поймано')}</h3>`;
   for (const item of data.caught) {
     const p = document.createElement('p');
-    const hint = item.withHint ? ', с подсказкой' : ', без подсказки';
+    const tryLabel = item.firstTry ? 'с первого раза' : 'не с первого раза';
     const note = item.reconstructionNote
       ? ` — ${item.reconstructionNote}`
       : item.orderId === 3
         ? ` — ${RECONSTRUCTION_NOTE}`
         : '';
     p.textContent = bindRussianTypography(
-      `${item.orderId}. ${item.ingredientName}: попытка ${item.attempt}${hint}. ${item.caseShort}. ${item.sourceLabel}${note}`,
+      `${item.orderId}. ${item.answerLabel} (${tryLabel}). ${item.caseShort}. ${item.sourceLabel}${note}`,
     );
     spoiled.append(p);
   }
@@ -80,23 +85,6 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
   }
   reasons.append(reasonList);
 
-  const checklist = document.createElement('section');
-  checklist.className = 'receipt__section';
-  checklist.innerHTML = `<h3>${bindRussianTypography('Как я проверю вашу задачу')}</h3>`;
-  if (data.checklist.length === 0) {
-    const p = document.createElement('p');
-    p.textContent = bindRussianTypography('Пункты не отмечены');
-    checklist.append(p);
-  } else {
-    const ul = document.createElement('ul');
-    for (const item of data.checklist) {
-      const li = document.createElement('li');
-      li.textContent = bindRussianTypography(item);
-      ul.append(li);
-    }
-    checklist.append(ul);
-  }
-
   const foot = document.createElement('p');
   foot.className = 'receipt__foot';
   foot.innerHTML = [
@@ -105,7 +93,7 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
     data.repoUrl,
   ].join('<br />');
 
-  root.append(head, meta, stamp, served, spoiled, score, reasons, checklist, foot);
+  root.append(head, meta, stamp, served, spoiled, score, reasons, foot);
   return root;
 }
 
@@ -115,10 +103,57 @@ async function waitForFonts(): Promise<void> {
   }
 }
 
+/** Posterize RGB channels to shrink PNG without changing CSS layout width. */
+export function posterizeImageData(image: ImageData, bits = 4): void {
+  const shift = 8 - bits;
+  const mask = 0xff << shift;
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = (data[i]! & mask) | (data[i]! >> bits);
+    data[i + 1] = (data[i + 1]! & mask) | (data[i + 1]! >> bits);
+    data[i + 2] = (data[i + 2]! & mask) | (data[i + 2]! >> bits);
+  }
+}
+
+export async function compressPngBlob(blob: Blob, bits = 4): Promise<{ blob: Blob; widthPx: number }> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D unavailable');
+    ctx.drawImage(img, 0, 0);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    posterizeImageData(image, bits);
+    ctx.putImageData(image, 0, 0);
+    const out = await canvasToBlob(canvas);
+    return { blob: out, widthPx: canvas.width };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image load failed'));
+    img.src = src;
+  });
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
+  });
+}
+
 async function renderWithModernScreenshot(el: HTMLElement): Promise<Blob> {
   const dataUrl = await domToPng(el, {
     backgroundColor: '#ecece6',
-    scale: 1.5,
+    scale: RECEIPT_RENDER_SCALE,
     quality: 1,
   });
   const res = await fetch(dataUrl);
@@ -140,11 +175,11 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
     'Подано:',
     ...data.orderTitlesInVisitorOrder.map((t, i) => `${i + 1}. ${t}`),
     '',
-    'Испорченные ингредиенты:',
+    'Поймано:',
     ...data.caught.map((item) => {
       const note =
         item.reconstructionNote ?? (item.orderId === 3 ? RECONSTRUCTION_NOTE : '');
-      const base = `${item.orderId}. ${item.ingredientName} · попытка ${item.attempt}${item.withHint ? ' · с подсказкой' : ''}`;
+      const base = `${item.orderId}. ${item.answerLabel} · ${item.firstTry ? 'с первого раза' : 'не с первого'}`;
       return note ? `${base} · ${note}` : base;
     }),
     '',
@@ -170,8 +205,6 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   ctx.strokeStyle = '#111110';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, width - 2, height - 2);
-
-  // perforation
   ctx.setLineDash([4, 6]);
   ctx.beginPath();
   ctx.moveTo(24, 16);
@@ -180,7 +213,6 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   ctx.setLineDash([]);
 
   ctx.fillStyle = '#111110';
-  ctx.font = '700 28px "Inter Tight", "Inter", sans-serif';
   let y = pad + 10;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -191,7 +223,6 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
     y += line.includes(RECONSTRUCTION_NOTE) ? lineH * 2 : lineH;
   }
 
-  // stamp
   ctx.save();
   ctx.translate(width - 160, 120);
   ctx.rotate((-12 * Math.PI) / 180);
@@ -203,10 +234,9 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   ctx.fillText('ПРИНЯТО', -52, 6);
   ctx.restore();
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
-  });
-  return blob;
+  const raw = await canvasToBlob(canvas);
+  const compressed = await compressPngBlob(raw, 4);
+  return compressed.blob;
 }
 
 function wrapCanvasText(
@@ -244,26 +274,42 @@ export async function renderReceiptPng(
   const el = buildReceiptElement(data);
   host.append(el);
 
-  let blob: Blob;
+  let raw: Blob;
   let renderer: ReceiptRendererKind = preferred;
 
   try {
     if (preferred === 'modern-screenshot') {
-      blob = await renderWithModernScreenshot(el);
+      raw = await renderWithModernScreenshot(el);
     } else {
-      blob = await renderWithCanvas(data);
+      raw = await renderWithCanvas(data);
+      const compressedEarly = await compressPngBlob(raw, 4);
+      return {
+        blob: compressedEarly.blob,
+        filename: receiptFilename(data.createdAtMs),
+        renderer: 'canvas',
+        bytes: compressedEarly.blob.size,
+        widthPx: compressedEarly.widthPx,
+      };
     }
   } catch (err) {
     console.warn('Receipt primary renderer failed, using canvas fallback', err);
-    blob = await renderWithCanvas(data);
+    raw = await renderWithCanvas(data);
     renderer = 'canvas';
   }
 
+  let bits = 4;
+  let compressed = await compressPngBlob(raw, bits);
+  while (compressed.blob.size > RECEIPT_MAX_BYTES && bits > 2) {
+    bits -= 1;
+    compressed = await compressPngBlob(raw, bits);
+  }
+
   return {
-    blob,
+    blob: compressed.blob,
     filename: receiptFilename(data.createdAtMs),
     renderer,
-    bytes: blob.size,
+    bytes: compressed.blob.size,
+    widthPx: compressed.widthPx,
   };
 }
 
@@ -278,4 +324,3 @@ export function downloadBlob(blob: Blob, filename: string): void {
   a.remove();
   URL.revokeObjectURL(url);
 }
-

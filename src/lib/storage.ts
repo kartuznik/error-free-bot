@@ -1,4 +1,4 @@
-import { createSession, type SessionState } from './mix';
+import { createSession, type SessionState } from './quiz';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -6,7 +6,7 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
-export const STORAGE_KEY = 'botobar:session:v1';
+export const STORAGE_KEY = 'botobar:session:v2';
 
 export function resolveKeyValueStorage(
   storageProvider?: () => KeyValueStorage | null,
@@ -31,7 +31,7 @@ export function resolveKeyValueStorage(
 function isSession(data: unknown): data is SessionState {
   if (typeof data !== 'object' || data === null) return false;
   const rec = data as Record<string, unknown>;
-  return rec.schemaVersion === 1 && typeof rec.progress === 'object' && rec.progress !== null;
+  return rec.schemaVersion === 2 && typeof rec.progress === 'object' && rec.progress !== null;
 }
 
 export function loadSession(
@@ -74,6 +74,7 @@ export function resetSession(
   if (storage) {
     try {
       storage.removeItem(STORAGE_KEY);
+      storage.removeItem('botobar:session:v1');
     } catch {
       // ignore
     }

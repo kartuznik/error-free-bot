@@ -2,7 +2,7 @@ import type { ReceiptData } from './receipt-types';
 import { RECONSTRUCTION_NOTE } from './receipt-types';
 
 export function receiptScoreLine(data: ReceiptData): string {
-  return `поймано без подсказки ${data.caughtWithoutHint} из 4 · лишних попыток: ${data.extraAttempts}`;
+  return `с первого раза ${data.firstTryCount} из 4`;
 }
 
 /** Phrases the Canvas fallback (and its tests) must always include. */

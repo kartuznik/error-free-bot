@@ -1,8 +1,12 @@
 import {
   applyStageVisual,
+  isMobileViewport,
   playEntranceTransition,
+  prefersReducedMotion,
   stageShellHtml,
 } from '../components/bar-stage';
+import { capsuleHtml } from '../components/capsule';
+import { playSubtitles, type Beat, type SubtitlePlayer } from '../components/subtitle';
 import { showStatusToast } from '../components/toast';
 import { SCENARIO, getOrder, type OrderId } from '../data/scenario';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -12,7 +16,6 @@ import {
   firstTryScore,
   markServed,
   pickOption,
-  servedCount,
   type SessionState,
 } from '../lib/quiz';
 import {
@@ -26,6 +29,15 @@ import {
   SITE_URL,
   type ReceiptData,
 } from '../lib/receipt-types';
+import {
+  armResumeOnGesture,
+  clink,
+  disableSound,
+  enableSound,
+  onSoundChange,
+  setScene,
+  soundIsOn,
+} from '../lib/sound';
 import { sourceById } from '../lib/sources';
 import { loadSession, resetSession, saveSession } from '../lib/storage';
 import { applyTypographyToSubtree, bindRussianTypography } from '../lib/typography';
@@ -37,6 +49,15 @@ type Route =
   | { name: 'final' }
   | { name: 'how' };
 
+const BARTENDER = 'Бармен';
+const HINT_LABEL = 'ПОДСКАЗКА';
+const ENTRANCE_LINE = 'Бармен расскажет 4 истории. Угадаешь, что сломалось?';
+
+const ICON_SOUND_ON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.6L12 5.8v12.4l-4.4-3.7H4z" fill="currentColor"/><path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const ICON_SOUND_OFF =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.6L12 5.8v12.4l-4.4-3.7H4z" fill="currentColor"/><path d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
 function parseRoute(hash: string): Route {
   const h = hash.replace(/^#\/?/, '');
   if (h === 'how') return { name: 'how' };
@@ -46,13 +67,11 @@ function parseRoute(hash: string): Route {
   return { name: 'home' };
 }
 
-function setRoute(route: Route): void {
-  if (route.name === 'order') {
-    location.hash = `#/order/${route.orderId}`;
-    return;
-  }
-  const map = { home: '#/', final: '#/final', how: '#/how' } as const;
-  location.hash = map[route.name];
+function hashOf(route: Route): string {
+  if (route.name === 'order') return `#/order/${route.orderId}`;
+  if (route.name === 'final') return '#/final';
+  if (route.name === 'how') return '#/how';
+  return '#/';
 }
 
 function buildReceiptData(state: SessionState): ReceiptData {
@@ -75,8 +94,10 @@ function buildReceiptData(state: SessionState): ReceiptData {
   };
 }
 
-function headerHow(): string {
-  return `<a class="how-btn" href="#/how">${bindRussianTypography('Как это сделано')}</a>`;
+const t = bindRussianTypography;
+
+function plaqueButton(id: string, label: string, extra = ''): string {
+  return `<button type="button" class="plaque ${extra}" id="${id}">${t(label)}</button>`;
 }
 
 export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
@@ -89,194 +110,241 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   host.setAttribute('aria-hidden', 'true');
   document.body.append(host);
 
-  const storyExpanded = new Set<OrderId>();
+  let player: SubtitlePlayer | null = null;
+  let unsubscribeSound: (() => void) | null = null;
+  let freshOrder: OrderId | null = null;
+  let focusSubAfterRender = false;
+  let renderedMobile = isMobileViewport();
+  let listening = false;
 
   function persist(): void {
     saveSession(state);
   }
 
+  function go(hash: string): void {
+    if (location.hash === hash) render();
+    else location.hash = hash;
+  }
+
+  function firstUnsolved(): OrderId | null {
+    return ([1, 2, 3, 4] as OrderId[]).find((id) => !state.progress[id].solved) ?? null;
+  }
+
+  function ensureStage(): { root: HTMLElement; ui: HTMLElement } {
+    let root = app.querySelector<HTMLElement>('[data-stage-root]');
+    if (!root) {
+      app.innerHTML = stageShellHtml();
+      root = app.querySelector<HTMLElement>('[data-stage-root]')!;
+    }
+    return { root, ui: root.querySelector<HTMLElement>('[data-stage-ui]')! };
+  }
+
+  function showVisual(root: HTMLElement, visual: Parameters<typeof applyStageVisual>[1]): void {
+    const mobile = isMobileViewport();
+    if (root.dataset.stage === visual && root.classList.contains('is-mobile') === mobile) return;
+    applyStageVisual(root, visual);
+  }
+
+  // ----- shared pieces -------------------------------------------------
+
+  function soundToggleHtml(): string {
+    return `<button type="button" class="plaque plaque--icon" id="btn-sound" aria-pressed="false" aria-label="Включить звук">${ICON_SOUND_OFF}</button>`;
+  }
+
+  function hudHtml(capsule: string): string {
+    return `<div class="hud">
+      <div class="hud__l">${soundToggleHtml()}</div>
+      <div class="hud__c">${capsule}</div>
+      <div class="hud__r"><a class="plaque plaque--how" href="#/how" aria-label="Как это сделано"><span class="how__txt">${t('Как это сделано')}</span><span class="how__q" aria-hidden="true">?</span></a></div>
+    </div>`;
+  }
+
+  function refreshSoundUi(): void {
+    const on = soundIsOn();
+    const btn = app.querySelector<HTMLButtonElement>('#btn-sound');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук');
+      btn.innerHTML = on ? ICON_SOUND_ON : ICON_SOUND_OFF;
+    }
+    const big = app.querySelector<HTMLElement>('#btn-sound-big');
+    if (big) big.hidden = on;
+  }
+
+  function bindSound(): void {
+    unsubscribeSound?.();
+    unsubscribeSound = onSoundChange(refreshSoundUi);
+    app.querySelector('#btn-sound')?.addEventListener('click', () => {
+      if (soundIsOn()) disableSound();
+      else void enableSound();
+    });
+    app.querySelector('#btn-sound-big')?.addEventListener('click', () => {
+      void enableSound();
+    });
+    refreshSoundUi();
+  }
+
+  function startSubtitles(ui: HTMLElement, beats: Beat[], onLast: () => void): void {
+    const subHost = ui.querySelector<HTMLElement>('[data-sub]');
+    if (!subHost) return;
+    player = playSubtitles(subHost, beats, { reducedMotion: prefersReducedMotion(), onLast });
+    if (focusSubAfterRender) {
+      focusSubAfterRender = false;
+      subHost.focus({ preventScroll: true });
+    }
+  }
+
+  // ----- render --------------------------------------------------------
+
   function render(): void {
-    const route = parseRoute(location.hash);
+    player?.destroy();
+    player = null;
+    renderedMobile = isMobileViewport();
+
+    let route = parseRoute(location.hash);
     if (route.name === 'how') {
       app.innerHTML = `<div class="how-wrap">${renderHowMade()}</div>`;
       applyTypographyToSubtree(app);
       return;
     }
 
-    app.innerHTML = stageShellHtml();
-    const root = app.querySelector<HTMLElement>('[data-stage-root]')!;
-    const ui = app.querySelector<HTMLElement>('[data-stage-ui]')!;
+    const { root, ui } = ensureStage();
+    root.classList.remove('is-bill-playing');
 
     if (!state.entered) {
-      ui.innerHTML = renderEntrance();
-      applyStageVisual(root, 'entrance');
-      bindEntrance(root);
-      applyTypographyToSubtree(ui);
+      setScene('street', false);
+      renderEntrance(root, ui);
       return;
     }
+    setScene('bar', false);
 
     if (route.name === 'home') {
-      ui.innerHTML = renderHome();
-      applyStageVisual(root, 'story');
-      bindChrome();
-    } else if (route.name === 'order') {
-      ui.innerHTML = renderOrder(route.orderId);
-      applyStageVisual(root, state.progress[route.orderId].stage);
-      bindOrder(route.orderId, root);
-      bindChrome();
-    } else {
-      ui.innerHTML = renderFinal();
-      applyStageVisual(root, state.billPlayed ? 'bill' : 'final');
-      bindFinal(root);
-      bindChrome();
+      const next = firstUnsolved();
+      route = next ? { name: 'order', orderId: next } : { name: 'final' };
+      history.replaceState(null, '', hashOf(route));
     }
 
-    applyTypographyToSubtree(ui);
+    if (route.name === 'order') renderOrder(root, ui, route.orderId);
+    else renderFinal(root, ui);
   }
 
-  function bindChrome(): void {
-    app.querySelector('#btn-reset')?.addEventListener('click', () => {
-      state = resetSession();
-      setRoute({ name: 'home' });
-      render();
-    });
-  }
-
-  function renderEntrance(): string {
-    return `
-      <header class="top">
-        <div class="brand">Ботобар</div>
-        ${headerHow()}
-      </header>
-      <div class="col col--entrance">
-        <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        <p class="story">${bindRussianTypography('Бармен расскажет 4 истории. Угадаешь, что сломалось?')}</p>
-        <button type="button" class="btn big" id="btn-enter">${bindRussianTypography('Войти')}</button>
+  function renderEntrance(root: HTMLElement, ui: HTMLElement): void {
+    ui.innerHTML = `
+      ${hudHtml('')}
+      <div class="cine">
+        <div class="cine__sub" data-sub tabindex="-1"></div>
+        <div class="cine__actions" data-actions data-mode="done">
+          <div class="acts acts--done acts--entrance">
+            ${plaqueButton('btn-enter', 'Войти', 'plaque--big')}
+            ${plaqueButton('btn-sound-big', '🔊 Включить звук')}
+          </div>
+        </div>
       </div>`;
-  }
+    showVisual(root, 'entrance');
+    bindSound();
+    startSubtitles(ui, [{ label: BARTENDER, text: ENTRANCE_LINE }], () => undefined);
 
-  function bindEntrance(root: HTMLElement): void {
-    app.querySelector('#btn-enter')?.addEventListener('click', () => {
+    const enter = app.querySelector<HTMLButtonElement>('#btn-enter');
+    enter?.addEventListener('click', () => {
+      enter.disabled = true;
+      setScene('bar', true); // door creak + the rain moves behind the wall
       playEntranceTransition(root, () => {
         state = { ...state, entered: true };
+        listening = true; // the bartender stays quiet until the guest says «Слушаю»
         persist();
         render();
       });
     });
   }
 
-  function renderHome(): string {
-    const dots = [1, 2, 3, 4]
-      .map(
-        (id) =>
-          `<i class="${state.progress[id as OrderId].solved ? 'on' : ''}" aria-hidden="true"></i>`,
-      )
-      .join('');
-    const cards = SCENARIO.orders
-      .map((o) => {
-        const done = state.progress[o.id].solved;
-        return `<button type="button" class="order-pill" data-go-order="${o.id}" ${done ? 'disabled' : ''}>
-          <span class="order-pill__n">Заказ ${o.id}</span>
-          <span class="order-pill__t">${bindRussianTypography(o.title)}</span>
-          ${done ? `<span class="badge">${bindRussianTypography('готово')}</span>` : ''}
-        </button>`;
-      })
-      .join('');
-
-    return `
-      <header class="top">
-        <div class="brand">Ботобар</div>
-        <div class="prog"><span>${servedCount(state)} / 4</span><span class="dots">${dots}</span></div>
-        ${headerHow()}
-      </header>
-      <div class="col">
-        <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        <p class="story">${bindRussianTypography('AI-бармен смешивает бота за 10 секунд. Вопрос — кто проверит состав? Я расскажу, что увидел гость. Ты угадаешь причину.')}</p>
-        <p class="small">${bindRussianTypography('Бармен на экране — сценарий. Живого чата нет.')}</p>
-        <div class="order-list">${cards}</div>
-        ${allSolved(state) ? `<button type="button" class="btn" id="btn-to-final">${bindRussianTypography('К чеку')}</button>` : ''}
-        <button type="button" class="btn ghost" id="btn-reset">${bindRussianTypography('Начать смену заново')}</button>
+  /** Just inside the door: bartender waits, the story starts on the guest's click. */
+  function renderListening(root: HTMLElement, ui: HTMLElement, orderId: OrderId): void {
+    const capsule = capsuleHtml({
+      current: orderId,
+      solved: ([1, 2, 3, 4] as OrderId[]).map((id) => state.progress[id].solved),
+      fresh: null,
+    });
+    ui.innerHTML = `
+      ${hudHtml(capsule)}
+      <div class="cine">
+        <div class="cine__sub" data-sub tabindex="-1"></div>
+        <div class="cine__actions" data-actions data-mode="done">
+          <div class="acts acts--done acts--single">
+            ${plaqueButton('btn-listen', 'Слушаю', 'plaque--big')}
+          </div>
+        </div>
       </div>`;
+    showVisual(root, 'final'); // final_1280 / final_m: the bartender waiting, hands on the bar
+    bindSound();
+    ui.querySelector<HTMLButtonElement>('#btn-listen')?.addEventListener('click', () => {
+      listening = false;
+      focusSubAfterRender = true;
+      render();
+    });
   }
 
-  function renderOrder(orderId: OrderId): string {
+  function orderBeats(orderId: OrderId): Beat[] {
+    const order = getOrder(orderId);
+    const p = state.progress[orderId];
+    if (p.solved) return [{ label: BARTENDER, text: order.correctExplanation }];
+    if (p.lastReply) {
+      const beats: Beat[] = [{ label: BARTENDER, text: p.lastReply }];
+      if (p.hintOpened) beats.push({ label: HINT_LABEL, text: order.hint });
+      return beats;
+    }
+    return [{ label: BARTENDER, text: order.story }];
+  }
+
+  function renderOrder(root: HTMLElement, ui: HTMLElement, orderId: OrderId): void {
+    if (listening) {
+      renderListening(root, ui, orderId);
+      return;
+    }
     const order = getOrder(orderId);
     const p = state.progress[orderId];
     const src = p.solved ? sourceById(order.sourceId) : null;
-    const expanded = storyExpanded.has(orderId);
-    // Desktop ≥1024: full story. Narrower: clamp to 3 lines + «читать дальше».
-    const narrow = window.matchMedia('(max-width: 1023px)').matches;
-    const clampStory = narrow && !expanded;
-    const clamp = clampStory ? ' is-clamped' : '';
 
     const opts = order.options
       .map((opt) => {
         const tried = p.triedWrongIds.includes(opt.id);
-        let cls = 'opt';
-        if (p.solved && opt.correct) cls += ' right';
-        else if (tried) cls += ' wrong';
-        else if (p.solved) cls += ' dim';
-        return `<button type="button" class="${cls}" data-opt="${opt.id}" ${p.solved ? 'disabled' : ''}>
-          <span>${bindRussianTypography(opt.label)}</span>
-        </button>`;
+        let cls = 'plaque plaque--opt';
+        if (p.solved && opt.correct) cls += ' is-right';
+        else if (tried) cls += ' is-wrong';
+        else if (p.solved) cls += ' is-dim';
+        return `<button type="button" class="${cls}" data-opt="${opt.id}" ${p.solved ? 'disabled' : ''}>${t(opt.label)}</button>`;
       })
       .join('');
 
-    const bubbleParts: string[] = [];
-    if (!p.solved && p.lastReply) {
-      bubbleParts.push(
-        `<p class="bubble__reply">${bindRussianTypography(p.lastReply)}</p>`,
-      );
-    }
-    if (!p.solved && p.hintOpened) {
-      bubbleParts.push(
-        `<p class="bubble__hint"><span class="bubble__hint-label">${bindRussianTypography('Подсказка')}</span>${bindRussianTypography(order.hint)}</p>`,
-      );
-    }
-    if (p.solved) {
-      bubbleParts.push(
-        `<p class="bubble__reply">${bindRussianTypography(order.correctExplanation)}</p>`,
-      );
-      bubbleParts.push(
-        `<a class="btn ghost" href="${src!.url}" target="_blank" rel="noopener noreferrer">${bindRussianTypography('Посмотреть в коде ↗')}</a>`,
-      );
-      bubbleParts.push(
-        `<button type="button" class="btn" id="btn-next">${bindRussianTypography(allSolved(state) ? 'К финалу' : 'Следующий заказ')}</button>`,
-      );
-    }
+    const done = p.solved
+      ? `<a class="plaque" href="${src!.url}" target="_blank" rel="noopener noreferrer">${t('Посмотреть в коде ↗')}</a>
+         ${plaqueButton('btn-next', allSolved(state) ? 'К финалу' : 'Следующий заказ')}`
+      : '';
 
-    return `
-      <header class="top">
-        <a class="brand" href="#/">Ботобар</a>
-        <div class="prog"><span>${bindRussianTypography(`Заказ ${orderId}`)}</span></div>
-        ${headerHow()}
-      </header>
-      <div class="col">
-        <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        <p class="story${clamp}" id="story">${bindRussianTypography(order.story)}</p>
-        ${
-          clampStory
-            ? `<button type="button" class="more-link" id="btn-more">${bindRussianTypography('читать дальше')}</button>`
-            : ''
-        }
-        <div class="opts" role="list">${opts}</div>
-        ${
-          bubbleParts.length
-            ? `<div class="bubble" id="bartender-reply" tabindex="-1">${bubbleParts.join('')}</div>`
-            : ''
-        }
+    const capsule = capsuleHtml({
+      current: orderId,
+      solved: ([1, 2, 3, 4] as OrderId[]).map((id) => state.progress[id].solved),
+      fresh: freshOrder,
+    });
+    freshOrder = null;
+
+    ui.innerHTML = `
+      ${hudHtml(capsule)}
+      <div class="cine">
+        <div class="cine__sub" data-sub tabindex="-1"></div>
+        <div class="cine__actions" data-actions data-mode="${p.solved ? 'static' : 'wait'}">
+          <div class="acts acts--opts" role="group" aria-label="Варианты ответа">${opts}</div>
+          <div class="acts acts--done">${done}</div>
+        </div>
       </div>`;
-  }
 
-  function bindOrder(orderId: OrderId, root: HTMLElement): void {
-    const order = getOrder(orderId);
-
-    app.querySelector('#btn-more')?.addEventListener('click', () => {
-      storyExpanded.add(orderId);
-      render();
+    showVisual(root, p.stage);
+    bindSound();
+    const actions = ui.querySelector<HTMLElement>('[data-actions]')!;
+    startSubtitles(ui, orderBeats(orderId), () => {
+      actions.dataset.mode = p.solved ? 'done' : 'opts';
     });
 
-    app.querySelectorAll<HTMLButtonElement>('[data-opt]').forEach((btn) => {
+    ui.querySelectorAll<HTMLButtonElement>('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         let progress = state.progress[orderId];
         const result = pickOption(order, progress, btn.dataset.opt!);
@@ -288,83 +356,90 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         };
         if (result.kind === 'correct') {
           state = markServed(state, orderId);
+          freshOrder = orderId;
+          clink();
         }
         persist();
-        applyStageVisual(root, progress.stage);
+        focusSubAfterRender = true;
         render();
-        queueMicrotask(() => {
-          const reply = app.querySelector<HTMLElement>('#bartender-reply');
-          reply?.focus({ preventScroll: true });
-          reply?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+
+    ui.querySelector('#btn-next')?.addEventListener('click', () => {
+      const next = firstUnsolved();
+      go(next ? hashOf({ name: 'order', orderId: next }) : '#/final');
+    });
+  }
+
+  function renderFinal(root: HTMLElement, ui: HTMLElement): void {
+    const capsule = capsuleHtml({
+      current: 4,
+      solved: ([1, 2, 3, 4] as OrderId[]).map((id) => state.progress[id].solved),
+      fresh: null,
+    });
+    const played = state.billPlayed;
+
+    ui.innerHTML = `
+      ${hudHtml(capsule)}
+      <div class="cine">
+        ${played ? '<div class="receipt-dock" id="live-receipt"></div>' : ''}
+        <div class="cine__sub" data-sub tabindex="-1"></div>
+        <div class="cine__actions" data-actions data-mode="${played ? 'done' : 'wait'}">
+          <div class="acts acts--done ${played ? 'acts--three' : ''}">
+            ${
+              played
+                ? `${plaqueButton('btn-png', 'Сохранить чек (PNG)')}
+                   ${plaqueButton('btn-efim', 'Написать Ефиму')}
+                   ${plaqueButton('btn-reset', 'Начать смену заново')}`
+                : plaqueButton('btn-bill', SCENARIO.billButton, 'plaque--big')
+            }
+          </div>
+        </div>
+      </div>`;
+
+    showVisual(root, played ? 'bill' : 'final');
+    bindSound();
+
+    if (!played) {
+      const actions = ui.querySelector<HTMLElement>('[data-actions]')!;
+      startSubtitles(ui, [{ label: BARTENDER, text: SCENARIO.finalLine }], () => {
+        actions.dataset.mode = 'done';
+      });
+      ui.querySelector<HTMLButtonElement>('#btn-bill')?.addEventListener('click', (ev) => {
+        (ev.currentTarget as HTMLButtonElement).disabled = true; // one click, one bill
+        root.classList.add('is-bill-playing');
+        applyStageVisual(root, 'bill', {
+          playBillClip: true,
+          onBillEnded: () => {
+            state = { ...state, billPlayed: true };
+            persist();
+            render();
+          },
         });
       });
-    });
-
-    app.querySelector('#btn-next')?.addEventListener('click', () => {
-      if (allSolved(state)) setRoute({ name: 'final' });
-      else {
-        const next = ([1, 2, 3, 4] as OrderId[]).find((id) => !state.progress[id].solved);
-        if (next) setRoute({ name: 'order', orderId: next });
-        else setRoute({ name: 'home' });
-      }
-    });
-  }
-
-  function renderFinal(): string {
-    const score = firstTryScore(state);
-    return `
-      <header class="top">
-        <a class="brand" href="#/">Ботобар</a>
-        <div class="prog"><span>${bindRussianTypography(`${score} из 4`)}</span></div>
-        ${headerHow()}
-      </header>
-      <div class="col">
-        <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        <p class="story">${bindRussianTypography(SCENARIO.finalLine)}</p>
-        ${
-          state.billPlayed
-            ? `<div class="receipt-dock" id="live-receipt"></div>
-               <div class="cta-row">
-                 <button type="button" class="btn" id="btn-png">${bindRussianTypography('Сохранить чек (PNG)')}</button>
-                 <button type="button" class="btn ghost" id="btn-efim">${bindRussianTypography('Написать Ефиму')}</button>
-                 <button type="button" class="btn ghost" id="btn-reset">${bindRussianTypography('Начать смену заново')}</button>
-               </div>`
-            : `<button type="button" class="btn big" id="btn-bill">${bindRussianTypography(SCENARIO.billButton)}</button>`
-        }
-      </div>`;
-  }
-
-  function bindFinal(root: HTMLElement): void {
-    app.querySelector('#btn-bill')?.addEventListener('click', () => {
-      applyStageVisual(root, 'bill', {
-        playBillClip: true,
-        onBillEnded: () => {
-          state = { ...state, billPlayed: true };
-          persist();
-          render();
-          queueMicrotask(() => mountLiveReceipt());
-        },
-      });
-    });
-
-    if (state.billPlayed) {
-      queueMicrotask(() => mountLiveReceipt());
-      app.querySelector('#btn-png')?.addEventListener('click', async () => {
-        const data = buildReceiptData(state);
-        const result = await renderReceiptPng(data, host);
-        downloadBlob(result.blob, result.filename);
-        showStatusToast(
-          toastRoot,
-          `Чек · ${result.widthPx}px · ${(result.bytes / 1024).toFixed(0)} КБ`,
-        );
-      });
-      app.querySelector('#btn-efim')?.addEventListener('click', async () => {
-        const text = `Ботобар · ${firstTryScore(state)} из 4\n${SITE_URL}`;
-        const copied = await copyTextToClipboard(text);
-        if (copied.ok) showStatusToast(toastRoot, 'Текст скопирован');
-        window.open('https://t.me/kartuznik', '_blank', 'noopener,noreferrer');
-      });
+      return;
     }
+
+    mountLiveReceipt();
+    ui.querySelector('#btn-png')?.addEventListener('click', async () => {
+      const data = buildReceiptData(state);
+      const result = await renderReceiptPng(data, host);
+      downloadBlob(result.blob, result.filename);
+      showStatusToast(
+        toastRoot,
+        `Чек · ${result.widthPx}px · ${(result.bytes / 1024).toFixed(0)} КБ`,
+      );
+    });
+    ui.querySelector('#btn-efim')?.addEventListener('click', async () => {
+      const text = `Ботобар · ${firstTryScore(state)} из 4\n${SITE_URL}`;
+      const copied = await copyTextToClipboard(text);
+      if (copied.ok) showStatusToast(toastRoot, 'Текст скопирован');
+      window.open('https://t.me/kartuznik', '_blank', 'noopener,noreferrer');
+    });
+    ui.querySelector('#btn-reset')?.addEventListener('click', () => {
+      state = resetSession();
+      go('#/order/1');
+    });
   }
 
   function mountLiveReceipt(): void {
@@ -377,17 +452,16 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     dock.replaceChildren(el);
   }
 
-  app.addEventListener('click', (ev) => {
-    const t = ev.target;
-    if (!(t instanceof Element)) return;
-    const go = t.closest<HTMLElement>('[data-go-order]');
-    if (go?.dataset.goOrder) {
-      setRoute({ name: 'order', orderId: Number(go.dataset.goOrder) as OrderId });
-    }
-    if (t.closest('#btn-to-final')) setRoute({ name: 'final' });
-  });
-
   window.addEventListener('hashchange', render);
+  let resizeTimer: number | undefined;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      // Layout switches at 600 px: re-split subtitles for the new width.
+      if (isMobileViewport() !== renderedMobile && !app.querySelector('.is-dark')) render();
+    }, 200);
+  });
+  armResumeOnGesture();
   if (!location.hash) location.hash = '#/';
   persist();
   render();

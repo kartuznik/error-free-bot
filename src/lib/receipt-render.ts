@@ -53,7 +53,11 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
   foot.className = 'receipt__foot';
   const a = document.createElement('a');
   a.href = data.repoUrl;
-  a.textContent = data.repoUrl;
+  // <wbr> after slashes lets a narrow phone break the URL at "/" instead of mid-word
+  data.repoUrl.split(/(?<=\/)/).forEach((part, i) => {
+    if (i > 0) a.append(document.createElement('wbr'));
+    a.append(part);
+  });
   a.rel = 'noopener noreferrer';
   a.target = '_blank';
   foot.append(a);
@@ -181,9 +185,9 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   let y = pad + 10;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    if (i === 0) ctx.font = '700 22px "Inter Tight", "Inter", sans-serif';
-    else if (i === 1 || i >= lines.length - 2) ctx.font = '400 14px "JetBrains Mono", monospace';
-    else ctx.font = '400 15px Inter, sans-serif';
+    if (i === 0) ctx.font = '600 22px Manrope, system-ui, sans-serif';
+    else if (i === 1 || i >= lines.length - 2) ctx.font = '400 14px Literata, Georgia, serif';
+    else ctx.font = '400 15px Literata, Georgia, serif';
     ctx.fillText(line, pad, y);
     y += lineH;
   }

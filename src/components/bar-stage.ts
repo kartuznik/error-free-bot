@@ -69,8 +69,9 @@ export function assetsFor(state: Exclude<VisualState, 'entrance'>): StageAssets 
   return ASSETS[state];
 }
 
+/** Must match the mobile media query in bar.css: phones and any portrait screen. */
 export function isMobileViewport(): boolean {
-  return window.matchMedia('(max-width: 600px)').matches;
+  return window.matchMedia('(max-width: 600px), (max-aspect-ratio: 1/1)').matches;
 }
 
 export function prefersReducedMotion(): boolean {
@@ -173,6 +174,7 @@ export function applyStageVisual(
     preloadImage(mobile ? ASSETS.hint.stillM : ASSETS.hint.still1280);
     preloadImage(mobile ? ASSETS.yes.stillM : ASSETS.yes.still1280);
   } else if (state === 'yes' || state === 'final') {
+    if (state === 'final') preloadImage(mobile ? ASSETS.story.stillM : ASSETS.story.still1280);
     preloadImage(mobile ? ASSETS.final.stillM : ASSETS.final.still1280);
     preloadImage(mobile ? ASSETS.bill.stillM : ASSETS.bill.still1280);
   }
@@ -218,16 +220,10 @@ export function applyStageVisual(
       // Hold end frame on bill layer; underlying layers show bill_end too
       if (nextImg) nextImg.src = bStill;
       opts.onBillEnded?.();
-      billVideo.removeEventListener('ended', finish);
     };
 
-    if (reduced || !bWebm) {
-      finish();
-    } else {
-      billVideo.addEventListener('ended', finish);
-      billVideo.load();
-      void billVideo.play().catch(() => finish());
-    }
+    if (reduced || !bWebm) finish();
+    else watchBillClip(billVideo, { onFinish: finish });
   } else if (billWrap && !opts.playBillClip) {
     billWrap.classList.remove('is-on');
     if (billVideo) {
@@ -256,31 +252,83 @@ function applyEntrance(root: HTMLElement, mobile: boolean): void {
   preloadImage(mobile ? ASSETS.story.stillM : ASSETS.story.still1280);
 }
 
-/** Door zoom (~65% x / 50% y, 900ms) then crossfade into story. */
+export const ENTRANCE_FADE_MS = 600;
+
+/**
+ * Entering the bar: the screen goes dark for 600 ms (the door creaks meanwhile), the scene is
+ * swapped under the dark, then the veil lifts. No zoom. Reduced motion: no fade at all.
+ */
 export function playEntranceTransition(
   root: HTMLElement,
   onDone: () => void,
 ): void {
-  const reduced = prefersReducedMotion();
-  const frame = root.querySelector<HTMLElement>('[data-frame]');
-  if (!frame || reduced) {
+  if (prefersReducedMotion()) {
     onDone();
     return;
   }
-  frame.classList.add('is-zooming');
-  const done = () => {
-    frame.classList.remove('is-zooming');
-    frame.removeEventListener('transitionend', done);
+  root.classList.add('is-dark');
+  window.setTimeout(() => {
     onDone();
+    // let the new scene paint under the dark, then lift the veil
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => root.classList.remove('is-dark'));
+    });
+  }, ENTRANCE_FADE_MS);
+}
+
+export interface BillClipOptions {
+  /** Called exactly once: when the clip ends, fails, stalls or the safety timer fires. */
+  onFinish: () => void;
+}
+
+const BILL_MAX_MS = 15_000;
+const BILL_STALL_TICKS = 4;
+
+/**
+ * Plays the bill clip once and *always* finishes: `ended`, any error, a stalled picture
+ * (no progress for ~4 s) or a hard cap all lead to `onFinish`, so the guest never sits
+ * on a hidden menu waiting for a video that will not come.
+ */
+export function watchBillClip(video: HTMLVideoElement, opts: BillClipOptions): void {
+  let finished = false;
+  let timer = 0;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    window.clearInterval(timer);
+    window.clearTimeout(cap);
+    video.removeEventListener('ended', finish);
+    video.removeEventListener('error', onError, true);
+    opts.onFinish();
   };
-  frame.addEventListener('transitionend', done);
-  window.setTimeout(done, 950);
+  // A failing <source> does not reach the video's own listener, so listen in capture. Only the last source failing
+  // (or the video itself) is fatal: the browser still tries the mp4 after a bad webm.
+  const onError = (ev: Event) => {
+    if (ev.target === video || ev.target === video.lastElementChild) finish();
+  };
+  video.addEventListener('ended', finish);
+  video.addEventListener('error', onError, true);
+  const cap = window.setTimeout(finish, BILL_MAX_MS);
+
+  let last = -1;
+  let still = 0;
+  timer = window.setInterval(() => {
+    const t = video.currentTime;
+    if (video.ended || (video.duration > 0 && t >= video.duration - 0.05)) return finish();
+    still = t === last ? still + 1 : 0;
+    last = t;
+    // a clip that has not started yet (slow network) gets twice the patience
+    if (still >= (t === 0 ? BILL_STALL_TICKS * 2 : BILL_STALL_TICKS)) finish();
+  }, 1000);
+
+  void video.play().catch(finish);
 }
 
 export function stageShellHtml(): string {
   return `
     <div class="stage" data-stage-root data-active-layer="a">
       <div class="stage__veil" aria-hidden="true"></div>
+      <div class="stage__dark" aria-hidden="true"></div>
       <div class="stage__frame" data-frame>
         <div class="stage__layer is-on" data-layer="a">
           <img data-poster alt="" />

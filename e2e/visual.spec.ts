@@ -1,27 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  contrastRatio,
-  PIXEL_DIFF_THRESHOLD,
-  seedStage,
-  type StageName,
-} from './helpers';
+import { finishSubtitles, PIXEL_DIFF_THRESHOLD, seedStage, type StageName } from './helpers';
 
-const STAGES: StageName[] = [
-  'entrance',
-  'story',
-  'no',
-  'hint',
-  'yes',
-  'final',
-  'bill',
-];
+const STAGES: StageName[] = ['entrance', 'story', 'hint', 'yes', 'bill'];
 
 const VIEWPORTS = [
-  { name: '1280x800', width: 1280, height: 800 },
-  { name: '1440x900', width: 1440, height: 900 },
   { name: '1920x1080', width: 1920, height: 1080 },
+  { name: '1280x800', width: 1280, height: 800 },
   { name: '390x844', width: 390, height: 844 },
   { name: '320x640', width: 320, height: 640 },
 ] as const;
@@ -33,7 +19,7 @@ test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });
 });
 
-test.describe('screenshots all screens × viewports', () => {
+test.describe('screenshots: 4 viewports × entrance/story/hint/yes/bill', () => {
   for (const vp of VIEWPORTS) {
     for (const stage of STAGES) {
       test(`${vp.name} · ${stage}`, async ({ page }) => {
@@ -41,6 +27,10 @@ test.describe('screenshots all screens × viewports', () => {
         const hash = await seedStage(page, stage);
         await page.goto(`${BASE}${hash}`);
         await page.waitForSelector('[data-stage-root]');
+        if (stage !== 'bill') await finishSubtitles(page);
+        else await page.waitForSelector('[data-receipt]');
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(500); // scene crossfade
         await page.screenshot({
           path: join(OUT, `${vp.name}-${stage}.png`),
           fullPage: false,
@@ -50,21 +40,8 @@ test.describe('screenshots all screens × viewports', () => {
   }
 });
 
-test.describe('v4 structural checks', () => {
-  test('entrance screen exists with Войти', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedStage(page, 'entrance');
-    await page.goto(`${BASE}${hash}`);
-    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
-    await expect(page.locator('[data-stage-root]')).toHaveAttribute(
-      'data-stage',
-      'entrance',
-    );
-  });
-
-  test('single frame: poster and video rects match ±1px on wide screens', async ({
-    page,
-  }) => {
+test.describe('scene structure (kept from v4)', () => {
+  test('single frame: poster and video rects match ±1px on wide screens', async ({ page }) => {
     const report: Record<string, unknown> = {};
     for (const width of [1280, 1440, 1920] as const) {
       await page.setViewportSize({ width, height: Math.round((width * 9) / 16) });
@@ -78,9 +55,8 @@ test.describe('v4 structural checks', () => {
         const vid = layer.querySelector('video[data-loop]') as HTMLElement;
         const ir = img.getBoundingClientRect();
         const vr = vid.getBoundingClientRect();
-        const frames = document.querySelectorAll('.stage__frame');
         return {
-          frames: frames.length,
+          frames: document.querySelectorAll('.stage__frame').length,
           img: { x: ir.x, y: ir.y, w: ir.width, h: ir.height },
           vid: { x: vr.x, y: vr.y, w: vr.width, h: vr.height },
         };
@@ -147,6 +123,7 @@ test.describe('v4 structural checks', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedStage(page, 'final');
     await page.goto(`${BASE}${hash}`);
+    await finishSubtitles(page);
     await page.getByRole('button', { name: 'Подать счёт' }).click();
     await page.waitForTimeout(300);
     const looped = await page.evaluate(() => {
@@ -155,106 +132,4 @@ test.describe('v4 structural checks', () => {
     });
     expect(looped).toBe(false);
   });
-
-  test('panel bottom reachable; no clip; story lines; contrast', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const hash = await seedStage(page, 'hint');
-    await page.goto(`${BASE}${hash}`);
-    await page.waitForSelector('.col');
-
-    const panel = await page.evaluate(() => {
-      const col = document.querySelector('.col') as HTMLElement;
-      const story = document.querySelector('#story') as HTMLElement;
-      const last = col.lastElementChild as HTMLElement | null;
-      const before = col.scrollTop;
-      last?.scrollIntoView({ block: 'end', behavior: 'instant' as ScrollBehavior });
-      const after = col.scrollTop;
-      const lastRect = last?.getBoundingClientRect();
-      const colRect = col.getBoundingClientRect();
-      const lastVisible =
-        !!lastRect &&
-        lastRect.bottom <= colRect.bottom + 2 &&
-        lastRect.top >= colRect.top - 2;
-      const canScrollToEnd =
-        col.scrollHeight <= col.clientHeight + 1 ||
-        after + col.clientHeight >= col.scrollHeight - 2;
-      return {
-        storyText: (story?.textContent || '').trim().slice(0, 40),
-        storyHeight: story?.getBoundingClientRect().height ?? 0,
-        clamped: story?.classList.contains('is-clamped') ?? false,
-        reply: (document.querySelector('.bubble__reply')?.textContent || '').trim().slice(0, 48),
-        colScrollHeight: col.scrollHeight,
-        colClientHeight: col.clientHeight,
-        scrolledFrom: before,
-        scrolledTo: after,
-        lastVisibleOrReachable: lastVisible || canScrollToEnd,
-        canScrollToEnd,
-      };
-    });
-
-    expect(panel.storyHeight).toBeGreaterThan(20);
-    expect(panel.storyText.length).toBeGreaterThan(10);
-    expect(panel.reply).not.toBe('wrong');
-    expect(panel.reply.length).toBeGreaterThan(10);
-    expect(panel.lastVisibleOrReachable).toBe(true);
-
-    await page.setViewportSize({ width: 320, height: 640 });
-    await page.reload();
-    await page.waitForSelector('.col');
-    const metrics320 = await page.evaluate(() => {
-      const doc = document.documentElement;
-      return {
-        scrollWidth: doc.scrollWidth,
-        clientWidth: doc.clientWidth,
-      };
-    });
-
-    const contrast = await page.evaluate(() => {
-      const story = document.querySelector('.col .story') as HTMLElement | null;
-      const col = document.querySelector('.col') as HTMLElement | null;
-      if (!story || !col) return { fg: '', bg: '', fontSize: '' };
-      const cs = getComputedStyle(story);
-      const cb = getComputedStyle(col);
-      return { fg: cs.color, bg: cb.backgroundColor, fontSize: cs.fontSize };
-    });
-
-    const ratio = contrastRatio(contrast.fg, contrast.bg);
-    const report = {
-      ...panel,
-      scrollWidth320: metrics320.scrollWidth,
-      clientWidth320: metrics320.clientWidth,
-      noHorizontalScroll320: metrics320.scrollWidth <= metrics320.clientWidth + 1,
-      panelFontSize: contrast.fontSize,
-      contrastRatio: Number(ratio.toFixed(2)),
-      contrastPass45: ratio >= 4.5,
-      pixelDiffThreshold: PIXEL_DIFF_THRESHOLD,
-    };
-    writeFileSync(join(OUT, 'metrics.json'), JSON.stringify(report, null, 2));
-    // eslint-disable-next-line no-console
-    console.log('METRICS', JSON.stringify(report));
-    expect(report.noHorizontalScroll320).toBe(true);
-    expect(report.contrastPass45).toBe(true);
-    expect(parseFloat(contrast.fontSize)).toBeGreaterThanOrEqual(14);
-  });
-
-  test('desktop ≥1024 has full story without читать дальше', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedStage(page, 'story');
-    await page.goto(`${BASE}${hash}`);
-    await page.waitForSelector('#story');
-    const info = await page.evaluate(() => {
-      const story = document.querySelector('#story') as HTMLElement;
-      return {
-        clamped: story.classList.contains('is-clamped'),
-        more: !!document.querySelector('#btn-more'),
-        height: story.getBoundingClientRect().height,
-        textLen: (story.textContent || '').trim().length,
-      };
-    });
-    expect(info.clamped).toBe(false);
-    expect(info.more).toBe(false);
-    expect(info.height).toBeGreaterThan(60);
-    expect(info.textLen).toBeGreaterThan(80);
-  });
 });
-

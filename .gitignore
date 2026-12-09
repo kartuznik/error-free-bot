@@ -13,3 +13,4 @@ botobar_v4_pack.zip
 playwright-report/
 test-results/
 screenshots/
+e2e-*.log

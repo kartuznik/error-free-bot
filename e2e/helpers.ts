@@ -156,6 +156,104 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
   return hash;
 }
 
+/**
+ * Open a hash route as a fresh document. A plain goto between two hashes of the same page is
+ * a same-document navigation: init scripts (localStorage seeds) would not run again.
+ */
+export async function visit(page: Page, hash: string): Promise<void> {
+  await page.goto('about:blank');
+  await page.goto(`http://localhost:4173/error-free-bot/${hash}`);
+}
+
+/** Seed a specific order: earlier orders solved, this one fresh (`story`) or solved (`yes`). */
+export async function seedOrder(
+  page: Page,
+  orderId: 1 | 2 | 3 | 4,
+  mode: 'story' | 'yes',
+): Promise<string> {
+  const ids = [1, 2, 3, 4] as const;
+  const prog: Record<number, ReturnType<typeof progress>> = {};
+  for (const id of ids) {
+    if (id < orderId || (id === orderId && mode === 'yes')) {
+      prog[id] = progress(id, 'yes', { solved: true, firstTry: true });
+    } else {
+      prog[id] = progress(id, 'story');
+    }
+  }
+  const state = {
+    schemaVersion: 3,
+    entered: true,
+    orderOrder: ids.filter((id) => prog[id]!.solved),
+    progress: prog,
+    startedAtMs: Date.now(),
+    billPlayed: false,
+  };
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.setItem(key, JSON.stringify(value));
+    },
+    { key: STORAGE_KEY, value: state },
+  );
+  return `#/order/${orderId}`;
+}
+
+/** Plays every subtitle to its end (Space: finish reveal, Space: next) until options/actions show. */
+export async function finishSubtitles(page: Page): Promise<number> {
+  await page.waitForSelector('[data-sub][data-sub-ready]');
+  let count = 1;
+  for (let i = 0; i < 24; i += 1) {
+    const done = await page.evaluate(() =>
+      document.querySelector('[data-sub]')?.hasAttribute('data-sub-done') ?? false,
+    );
+    if (done) break;
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(40);
+    count = Number(
+      (await page.evaluate(() => document.querySelector<HTMLElement>('[data-sub]')?.dataset.subCount)) ?? 1,
+    );
+  }
+  await page.waitForTimeout(380); // plaques fade in
+  return count;
+}
+
+/** Counts AudioContext / <audio>.play / lowpass + gain nodes created by the page. */
+export function audioProbeInit(): void {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const w = window as any;
+  w.__audio = { contexts: 0, audioPlays: 0, filters: [] as any[], gains: [] as any[], ctx: null as any };
+  const Orig = w.AudioContext || w.webkitAudioContext;
+  if (Orig) {
+    w.AudioContext = class extends Orig {
+      constructor(...args: unknown[]) {
+        super(...args);
+        w.__audio.contexts += 1;
+        w.__audio.ctx = this;
+      }
+      createBiquadFilter(...args: unknown[]) {
+        const node = super.createBiquadFilter(...args);
+        w.__audio.filters.push(node);
+        return node;
+      }
+      createGain(...args: unknown[]) {
+        const node = super.createGain(...args);
+        w.__audio.gains.push(node);
+        return node;
+      }
+    };
+  }
+  w.__audio.starts = [] as unknown[][];
+  const origStart = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: unknown[]) {
+    w.__audio.starts.push(args);
+    return (origStart as (...a: unknown[]) => void).apply(this, args);
+  };
+  const origPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (this: HTMLMediaElement, ...args: []) {
+    if (this.tagName === 'AUDIO') w.__audio.audioPlays += 1;
+    return origPlay.apply(this, args);
+  };
+}
+
 export function parseRgb(input: string): [number, number, number] {
   const m = input.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (!m) return [0, 0, 0];

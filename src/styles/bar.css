@@ -335,29 +335,37 @@ body {
   opacity: 1;
 }
 
-.sub__next {
-  display: block;
-  height: 18px;
-  font: 600 14px/18px var(--font-ui);
+.sub__nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.sub__nav[hidden] {
+  display: none;
+}
+
+.sub__pos {
+  font: 600 14px/1 var(--font-ui);
+  letter-spacing: 0.08em;
   color: var(--brass);
-  opacity: 0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
-.sub__next.is-on {
-  opacity: 1;
-  animation: nudge 1.4s ease-in-out infinite;
-}
-
-@keyframes nudge {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(4px);
+/* wide screens: counter and «Дальше ›» sit to the right of the subtitle, not under it */
+@media (min-width: 1180px) and (min-aspect-ratio: 1/1) {
+  .sub__nav {
+    position: absolute;
+    left: calc(100% + 18px);
+    bottom: 0;
+    margin: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
-
 /* ---- action area: options / done row share one cell ----------------------- */
 
 .cine__actions {
@@ -407,15 +415,20 @@ body {
 @keyframes acts-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 
-/* ---- wooden plaques ------------------------------------------------------- */
+/* ---- wooden plaques: matte, oiled oak; letters burned in -------------------------
+   The grain is the walnut Wood051 map lifted with a flat `screen` tint (no gloss, no
+   highlight). Each plaque gets its own crop of the texture via --wx / --wy (see wood-grain.ts). */
+
+:root {
+  --oak: rgb(140, 98, 56); /* screen-blended over the walnut map: mean ≈ #a9825c, 4.8:1 against --burn */
+  --burn: #1d0e04;
+}
 
 .plaque {
   appearance: none;
@@ -427,27 +440,27 @@ body {
   min-height: 48px;
   min-width: 44px;
   padding: 11px 18px;
-  border: 1px solid #1c1008;
-  border-radius: 8px;
-  font: 600 16px/1.25 var(--font-ui);
+  border: 1px solid #1a0e06;
+  border-radius: 4px;
+  font: 600 16px/1.25 'Literata', Georgia, 'Times New Roman', serif;
   text-align: center;
   text-decoration: none;
-  color: #f6e9cf;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.75);
+  color: var(--burn);
+  /* burned / carved: a thin light rim under every letter */
+  text-shadow: 0 1px 0 rgba(236, 200, 150, 0.55);
   cursor: pointer;
-  background-color: #3a2416;
-  background-image:
-    linear-gradient(180deg, rgba(255, 205, 140, 0.16) 0%, rgba(50, 22, 6, 0.32) 100%), var(--wood-tex);
-  background-size: 100% 100%, cover;
-  background-position: center;
+  background-color: var(--oak);
+  background-image: var(--wood-tex);
+  background-blend-mode: screen;
+  background-size: 512px 512px;
+  background-repeat: repeat;
+  background-position: var(--wx, 0) var(--wy, 0);
   box-shadow:
-    inset 0 1px 0 rgba(255, 226, 170, 0.38),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
-    0 2px 0 #0b0603,
-    0 7px 14px rgba(0, 0, 0, 0.55);
-  transform: translateY(0);
+    inset 0 0 6px rgba(20, 8, 0, 0.35),
+    inset 0 1px 2px rgba(20, 8, 0, 0.25),
+    0 1px 0 #0b0603,
+    0 5px 10px rgba(0, 0, 0, 0.5);
   transition:
-    transform 140ms ease,
     box-shadow 140ms ease,
     filter 140ms ease;
 }
@@ -456,30 +469,18 @@ body {
   display: none;
 }
 
-.plaque:nth-child(2n) {
-  background-position: center, 70% 30%;
-}
-
-.plaque:nth-child(3n) {
-  background-position: center, 20% 80%;
-}
-
+/* warm light on hover */
 .plaque:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 226, 170, 0.46),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
-    0 3px 0 #0b0603,
-    0 9px 16px rgba(0, 0, 0, 0.6);
+  filter: brightness(1.06);
 }
 
+/* pressed: pushed into the board, nothing jumps */
 .plaque:active:not(:disabled) {
-  transform: translateY(1px);
+  filter: brightness(1);
   box-shadow:
-    inset 0 1px 0 rgba(255, 226, 170, 0.2),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 1px 0 #0b0603,
-    0 2px 5px rgba(0, 0, 0, 0.6);
+    inset 0 3px 8px rgba(20, 8, 0, 0.6),
+    inset 0 0 6px rgba(20, 8, 0, 0.4),
+    0 1px 0 #0b0603;
 }
 
 .plaque:focus-visible {
@@ -502,6 +503,11 @@ body {
   padding: 13px 28px;
 }
 
+.plaque--small {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
 .plaque--icon {
   width: 44px;
   height: 44px;
@@ -516,40 +522,31 @@ body {
 
 /* wrong choice: darkened and sunk into the board */
 .plaque.is-wrong {
-  filter: brightness(0.55) saturate(0.7);
-  color: #bfae8c;
-  transform: translateY(1px);
+  filter: brightness(0.62) saturate(0.8);
   box-shadow:
-    inset 0 3px 7px rgba(0, 0, 0, 0.75),
-    inset 0 -1px 0 rgba(255, 226, 170, 0.12),
+    inset 0 3px 8px rgba(20, 8, 0, 0.7),
+    inset 0 0 6px rgba(20, 8, 0, 0.45),
     0 1px 0 #0b0603;
 }
 
 .plaque.is-wrong:hover:not(:disabled),
 .plaque.is-wrong:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow:
-    inset 0 3px 7px rgba(0, 0, 0, 0.75),
-    inset 0 -1px 0 rgba(255, 226, 170, 0.12),
-    0 1px 0 #0b0603;
+  filter: brightness(0.62) saturate(0.8);
 }
 
 .plaque.is-dim {
-  filter: brightness(0.6) saturate(0.7);
+  filter: brightness(0.7) saturate(0.8);
 }
 
 /* right choice: warm brass glow */
 .plaque.is-right {
-  color: #fff3d6;
   border-color: var(--brass);
   box-shadow:
-    inset 0 1px 0 rgba(255, 236, 190, 0.55),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
-    0 2px 0 #0b0603,
+    inset 0 0 6px rgba(20, 8, 0, 0.35),
+    0 1px 0 #0b0603,
     0 0 0 1px rgba(224, 185, 108, 0.7),
     0 0 22px 3px rgba(224, 185, 108, 0.6);
 }
-
 /* ---- receipt card on the final screen -------------------------------------- */
 
 .receipt-dock {
@@ -791,7 +788,6 @@ body {
   }
 
   .dot.is-fresh .check,
-  .sub__next.is-on,
   .cine__actions .acts {
     animation: none !important;
   }

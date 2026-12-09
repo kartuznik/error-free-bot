@@ -27,10 +27,13 @@
 | Шрифт | Начертание | Где используется | Источник | Лицензия |
 |---|---|---|---|---|
 | Literata | 400 | Субтитры бармена, текст страницы «Как это сделано», чек | [Google Fonts](https://fonts.google.com/specimen/Literata) | OFL 1.1, текст в `public/fonts/OFL-Literata.txt` |
-| Manrope | 600 | Таблички, подписи, заголовки | [Google Fonts](https://fonts.google.com/specimen/Manrope) | OFL 1.1, текст в `public/fonts/OFL-Manrope.txt` |
+| Literata | 600 | Выжженные буквы на деревянных табличках (v6) | [Google Fonts](https://fonts.google.com/specimen/Literata), статический woff2 из @fontsource | OFL 1.1, текст в `public/fonts/OFL-Literata.txt` |
+| Manrope | 600 | Подписи (капсула, «БАРМЕН»), заголовки, шапка чека | [Google Fonts](https://fonts.google.com/specimen/Manrope) | OFL 1.1, текст в `public/fonts/OFL-Manrope.txt` |
 
 Шрифты Inter, Inter Tight и JetBrains Mono из прошлых версий удалены: чек и страница «Как это сделано» теперь набраны Literata и Manrope.
 
 ## Справочные материалы дизайна
 
 - Объём табличек (светлая кромка сверху, тёмная снизу, двойная тень): идея из статьи [Tactile skeuomorphic buttons, Vibe Design Tips](https://vibedesign.tips/001-skeuomorphic-buttons/). Код написан заново, чужой код не копировался.
+
+

@@ -17,7 +17,7 @@ export interface SessionState {
   readonly progress: Record<OrderId, OrderProgress>;
   readonly startedAtMs: number;
   readonly billPlayed: boolean;
-  /** After first «Войти»; reset keeps true so guest returns to bar, not street. */
+  /** Legacy field of the saved schema. Never persisted as true: the facade comes first on every load. */
   readonly entered: boolean;
 }
 

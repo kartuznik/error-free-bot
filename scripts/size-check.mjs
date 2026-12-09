@@ -2,7 +2,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIST = 'dist';
-const BAR_MAX = 4 * 1024 * 1024;
+const BAR_MAX = 4.5 * 1024 * 1024; // v6: +final idle loop (≈0.85 MiB)
 const FIRST_MAX = 600 * 1024;
 const AUDIO_MAX = 1.2 * 1024 * 1024;
 const AUDIO_FILE_MAX = 300 * 1024;
@@ -68,7 +68,7 @@ console.log(
 
 let failed = false;
 if (barBytes > BAR_MAX) {
-  console.error('FAIL: dist/bar exceeds 4 MiB');
+  console.error('FAIL: dist/bar exceeds 4.5 MiB');
   failed = true;
 }
 if (firstBytes > FIRST_MAX) {

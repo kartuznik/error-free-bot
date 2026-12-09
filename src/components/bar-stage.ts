@@ -47,8 +47,13 @@ const ASSETS: Record<Exclude<VisualState, 'entrance'>, StageAssets> = {
     mp4M: `${BASE}yes_m.mp4`,
   },
   final: {
+    // the bartender wiping a glass: waiting just inside the door, and again after the bill
     still1280: `${BASE}final_1280.jpg`,
     stillM: `${BASE}final_m.jpg`,
+    webm1280: `${BASE}final_1280.webm`,
+    mp41280: `${BASE}final_1280.mp4`,
+    webmM: `${BASE}final_m.webm`,
+    mp4M: `${BASE}final_m.mp4`,
   },
   bill: {
     still1280: `${BASE}bill_end_1280.jpg`,
@@ -151,7 +156,7 @@ export function applyStageVisual(
   if (nextImg) nextImg.src = still;
 
   // bill hold frame is still-only; clip plays only via playBillClip on the bill layer
-  const useVideo = Boolean(webm && nextVid && !reduced && state !== 'bill' && state !== 'final');
+  const useVideo = Boolean(webm && nextVid && !reduced && state !== 'bill');
 
   if (useVideo && nextVid) {
     fillVideo(nextVid, webm, mp4, still);
@@ -185,6 +190,8 @@ export function applyStageVisual(
   root.dataset.activeLayer = nextSlot;
 
   window.setTimeout(() => {
+    // A quick second transition may already have made this layer the live one again: leave it alone.
+    if (activeLayer.classList.contains('is-on')) return;
     const prevImg = activeLayer.querySelector<HTMLImageElement>('img[data-poster]');
     const prevVid = activeLayer.querySelector<HTMLVideoElement>('video[data-loop]');
     if (prevVid) {

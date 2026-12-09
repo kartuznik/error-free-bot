@@ -165,6 +165,23 @@ export async function visit(page: Page, hash: string): Promise<void> {
   await page.goto(`http://localhost:4173/error-free-bot/${hash}`);
 }
 
+/**
+ * Walks through the facade the way a guest does: «Войти» (600 ms fade), then «Слушаю».
+ * Every page load starts at the facade, so tests that need the bar pass through it.
+ */
+export async function enterBar(page: Page, listen = true): Promise<void> {
+  await page.waitForSelector('#btn-enter');
+  await page.waitForSelector('[data-sub][data-sub-ready]');
+  await page.locator('#btn-enter').click();
+  await page.waitForSelector('#btn-listen', { timeout: 8000 });
+  if (listen) await page.locator('#btn-listen').click();
+}
+
+/** Opens a hash route and passes the facade + «Слушаю». */
+export async function visitBar(page: Page, hash: string): Promise<void> {
+  await visit(page, hash);
+  await enterBar(page);
+}
 /** Seed a specific order: earlier orders solved, this one fresh (`story`) or solved (`yes`). */
 export async function seedOrder(
   page: Page,

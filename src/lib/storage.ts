@@ -48,7 +48,8 @@ export function loadSession(
       const raw = storage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
-        if (isSession(parsed)) return parsed;
+        // «Вошёл» живёт только в памяти страницы: каждая загрузка начинается с фасада.
+        if (isSession(parsed)) return { ...parsed, entered: false };
       }
     } catch {
       // fall through
@@ -64,7 +65,8 @@ export function saveSession(
   const storage = resolveKeyValueStorage(storageProvider);
   if (!storage) return false;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // `entered` stays in the schema for old saves, but is never stored as true
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...state, entered: false }));
     return true;
   } catch {
     return false;
@@ -74,8 +76,7 @@ export function saveSession(
 export function resetSession(
   storageProvider?: () => KeyValueStorage | null,
 ): SessionState {
-  // Stay inside the bar — do not return to the street entrance.
-  const next = createSession(Date.now(), true);
+  const next = createSession(Date.now(), false);
   const storage = resolveKeyValueStorage(storageProvider);
   if (storage) {
     try {

@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { finishSubtitles, PIXEL_DIFF_THRESHOLD, seedStage, type StageName } from './helpers';
+import {
+  finishSubtitles,
+  PIXEL_DIFF_THRESHOLD,
+  seedStage,
+  visit,
+  visitBar,
+  type StageName,
+} from './helpers';
 
 const STAGES: StageName[] = ['entrance', 'story', 'hint', 'yes', 'bill'];
 
@@ -25,7 +32,8 @@ test.describe('screenshots: 4 viewports × entrance/story/hint/yes/bill', () => 
       test(`${vp.name} · ${stage}`, async ({ page }) => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         const hash = await seedStage(page, stage);
-        await page.goto(`${BASE}${hash}`);
+        if (stage === 'entrance') await visit(page, hash);
+        else await visitBar(page, hash);
         await page.waitForSelector('[data-stage-root]');
         if (stage !== 'bill') await finishSubtitles(page);
         else await page.waitForSelector('[data-receipt]');
@@ -46,7 +54,7 @@ test.describe('scene structure (kept from v4)', () => {
     for (const width of [1280, 1440, 1920] as const) {
       await page.setViewportSize({ width, height: Math.round((width * 9) / 16) });
       const hash = await seedStage(page, 'story');
-      await page.goto(`${BASE}${hash}`);
+      await visitBar(page, hash);
       await page.waitForSelector('.stage__layer.is-on img[data-poster]');
       await page.waitForTimeout(500);
       const boxes = await page.evaluate(() => {
@@ -74,17 +82,24 @@ test.describe('scene structure (kept from v4)', () => {
   test('pixel-diff poster vs video below threshold', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     const hash = await seedStage(page, 'story');
-    await page.goto(`${BASE}${hash}`);
-    await page.waitForSelector('.stage__layer.is-on video[data-loop]');
+    await visitBar(page, hash);
+    await page.waitForFunction(
+      () => {
+        const stage = document.querySelector<HTMLElement>('.stage');
+        const v = document.querySelector('.stage__layer.is-on video[data-loop]') as HTMLVideoElement | null;
+        return stage?.dataset.stage === 'story' && !!v && v.readyState >= 2;
+      },
+      null,
+      { timeout: 15_000 },
+    );
     await page.waitForTimeout(800);
-
-    const result = await page.evaluate(async () => {
-      const layer = document.querySelector('.stage__layer.is-on') as HTMLElement;
+    const result = await page.evaluate(() => {
+      const vid0 = document.querySelector('.stage__layer.is-on video[data-loop]') as HTMLVideoElement;
+      const layer = vid0.closest('.stage__layer') as HTMLElement;
       const img = layer.querySelector('img[data-poster]') as HTMLImageElement;
       const vid = layer.querySelector('video[data-loop]') as HTMLVideoElement;
-      if (!img.complete) await new Promise((r) => (img.onload = () => r(null)));
-      if (vid.readyState < 2) {
-        await new Promise((r) => vid.addEventListener('loadeddata', () => r(null), { once: true }));
+      if (!img.complete || img.naturalWidth === 0 || vid.readyState < 2) {
+        throw new Error('poster/video not ready');
       }
       const w = Math.min(160, Math.floor(img.clientWidth / 4) || 160);
       const h = Math.min(90, Math.floor(img.clientHeight / 4) || 90);
@@ -122,7 +137,7 @@ test.describe('scene structure (kept from v4)', () => {
   test('bill clip is not looped', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedStage(page, 'final');
-    await page.goto(`${BASE}${hash}`);
+    await visitBar(page, hash);
     await finishSubtitles(page);
     await page.getByRole('button', { name: 'Подать счёт' }).click();
     await page.waitForTimeout(300);

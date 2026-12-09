@@ -39,6 +39,7 @@ import {
   soundIsOn,
 } from '../lib/sound';
 import { sourceById } from '../lib/sources';
+import { watchWoodGrain } from '../lib/wood-grain';
 import { loadSession, resetSession, saveSession } from '../lib/storage';
 import { applyTypographyToSubtree, bindRussianTypography } from '../lib/typography';
 import { renderHowMade } from './how-made';
@@ -115,6 +116,8 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   let freshOrder: OrderId | null = null;
   let focusSubAfterRender = false;
   let renderedMobile = isMobileViewport();
+  // «Вошёл» и «ждёт гостя» живут только в памяти страницы: каждая загрузка начинается с фасада.
+  let inBar = false;
   let listening = false;
 
   function persist(): void {
@@ -211,7 +214,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const { root, ui } = ensureStage();
     root.classList.remove('is-bill-playing');
 
-    if (!state.entered) {
+    if (!inBar) {
       setScene('street', false);
       renderEntrance(root, ui);
       return;
@@ -222,6 +225,12 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       const next = firstUnsolved();
       route = next ? { name: 'order', orderId: next } : { name: 'final' };
       history.replaceState(null, '', hashOf(route));
+    }
+
+    // Just inside the door, and after «Начать смену заново»: the bartender waits silently
+    if (listening) {
+      renderListening(root, ui, route.name === 'order' ? route.orderId : 4);
+      return;
     }
 
     if (route.name === 'order') renderOrder(root, ui, route.orderId);
@@ -249,7 +258,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       enter.disabled = true;
       setScene('bar', true); // door creak + the rain moves behind the wall
       playEntranceTransition(root, () => {
-        state = { ...state, entered: true };
+        inBar = true;
         listening = true; // the bartender stays quiet until the guest says «Слушаю»
         persist();
         render();
@@ -296,10 +305,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   }
 
   function renderOrder(root: HTMLElement, ui: HTMLElement, orderId: OrderId): void {
-    if (listening) {
-      renderListening(root, ui, orderId);
-      return;
-    }
     const order = getOrder(orderId);
     const p = state.progress[orderId];
     const src = p.solved ? sourceById(order.sourceId) : null;
@@ -397,7 +402,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         </div>
       </div>`;
 
-    showVisual(root, played ? 'bill' : 'final');
+    showVisual(root, 'final'); // wiping a glass before and after the bill: the bartender never freezes
     bindSound();
 
     if (!played) {
@@ -438,6 +443,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     });
     ui.querySelector('#btn-reset')?.addEventListener('click', () => {
       state = resetSession();
+      listening = true; // a new shift: the bartender waits for the guest again
       go('#/order/1');
     });
   }
@@ -462,6 +468,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     }, 200);
   });
   armResumeOnGesture();
+  watchWoodGrain(app);
   if (!location.hash) location.hash = '#/';
   persist();
   render();

@@ -68,7 +68,9 @@ describe('v5 fonts', () => {
     const files = readdirSync(join(ROOT, 'public/fonts')).sort();
     expect(files).toEqual([
       'Literata-cyrillic-400.woff2',
+      'Literata-cyrillic-600.woff2',
       'Literata-latin-400.woff2',
+      'Literata-latin-600.woff2',
       'Manrope-cyrillic-600.woff2',
       'Manrope-latin-600.woff2',
       'OFL-Literata.txt',

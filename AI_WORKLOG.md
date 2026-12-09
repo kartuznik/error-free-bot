@@ -29,6 +29,25 @@
 
 Время этапа 0: 19:11–20:59 MSK (08.12.2026). Токены: недоступно.
 
+### Этап 1. Материалы, Pages, пробный PNG-чек
+
+| Метка | Событие |
+|---|---|
+| Начало | 08.12.2026 22:18:51 MSK |
+| Конец | 08.12.2026 22:28:30 MSK |
+
+Сделано:
+- Первый коммит материалов: `docs/CONCEPT.md`, `docs/mockups/A-1…A-5.png`, `docs/prompts/01-cursor-main.md`, `docs/WORKLOG_DRAFT.md` (`af95ec7`).
+- Апрув плана Ефимом с дополнениями (spoilSign «с душком», unit-тесты логики, SHA poket_game, vite base, guards, клавиатура).
+- Каркас Vite + TypeScript + Vitest, `base: '/error-free-bot/'`, workflow GitHub Pages.
+- Вшитые woff2 Inter / Inter Tight / JetBrains Mono + тексты OFL в `public/fonts`.
+- Модуль PNG-чека: primary `modern-screenshot`, fallback Canvas 2D (обязан содержать «Бармен: скрипт» и пометку реконструкции заказа 3).
+- Пустая живая страница со стендом пробного чека.
+
+Заимствования с poket_game `@8ab786492526dd8a7679521fef289b012a31c1a3`:
+- взято: typography, clipboard fallback, toast, идея tear-off/stamp, reportFileDay (moscow), storage-паттерн (на следующих этапах), wizard-идея;
+- вырезано: бизнес-калькуляторы, CSV/HTML-отчёты, дашборды, Threads, тёмная тема, Onest/Prata шрифты;
+- почему: отдельный продукт «Ботобар», другие тексты и механика, шрифты по макету А.
 ### Этап 2–4. SOURCES, логика, экраны, чек, «Как это сделано»
 
 | Метка | Событие |
@@ -134,25 +153,6 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 
 Доработка v7 перед пушем (шесть замечаний Ефима): `final_1280` / `final_m` сверены по SHA-256 с `botobar_idle_v2.zip` (совпадают, бюджет `npm run size` в норме, бар 4,09 МиБ); на телефонах до 420 px варианты ответа идут одной колонкой из четырёх строк, слова не рвутся (`overflow-wrap: normal`, `hyphens: none`); история на этапе ответа показывается целиком в одной фразе (порог переноса субтитра 8 строк вместо 3, «›» остаётся между репликой и подсказкой), рамка субтитра видна полностью, пустой полосы под текстом нет; на десктопе колонки вариантов шире (960 px), короткие ответы в одну строку; на телефонах чек лежит поверх нижней части картинки прямо над кнопками, три кнопки под ним помещаются в экран без прокрутки (проверено 320×640, 360×740, 390×844, 414×896). `npm test` 64/64; `npm run size` OK; `npm run e2e` 76/76.
 
-### Этап 1. Материалы, Pages, пробный PNG-чек
-
-| Метка | Событие |
-|---|---|
-| Начало | 08.12.2026 22:18:51 MSK |
-| Конец | 08.12.2026 22:28:30 MSK |
-
-Сделано:
-- Первый коммит материалов: `docs/CONCEPT.md`, `docs/mockups/A-1…A-5.png`, `docs/prompts/01-cursor-main.md`, `docs/WORKLOG_DRAFT.md` (`af95ec7`).
-- Апрув плана Ефимом с дополнениями (spoilSign «с душком», unit-тесты логики, SHA poket_game, vite base, guards, клавиатура).
-- Каркас Vite + TypeScript + Vitest, `base: '/error-free-bot/'`, workflow GitHub Pages.
-- Вшитые woff2 Inter / Inter Tight / JetBrains Mono + тексты OFL в `public/fonts`.
-- Модуль PNG-чека: primary `modern-screenshot`, fallback Canvas 2D (обязан содержать «Бармен: скрипт» и пометку реконструкции заказа 3).
-- Пустая живая страница со стендом пробного чека.
-
-Заимствования с poket_game `@8ab786492526dd8a7679521fef289b012a31c1a3`:
-- взято: typography, clipboard fallback, toast, идея tear-off/stamp, reportFileDay (moscow), storage-паттерн (на следующих этапах), wizard-идея;
-- вырезано: бизнес-калькуляторы, CSV/HTML-отчёты, дашборды, Threads, тёмная тема, Onest/Prata шрифты;
-- почему: отдельный продукт «Ботобар», другие тексты и механика, шрифты по макету А.
 
 ---
 

@@ -2,57 +2,70 @@ import type { StageState } from '../data/scenario';
 
 const BASE = `${import.meta.env.BASE_URL}bar/`;
 
+export type VisualState = StageState | 'entrance';
+
 export interface StageAssets {
-  readonly desktop: string;
-  readonly mobile: string;
-  readonly poster?: string;
-  readonly webm?: string;
-  readonly mp4?: string;
+  readonly still1280: string;
+  readonly stillM: string;
+  readonly webm1280?: string;
+  readonly mp41280?: string;
+  readonly webmM?: string;
+  readonly mp4M?: string;
 }
 
-const ASSETS: Record<StageState, StageAssets> = {
+const ASSETS: Record<Exclude<VisualState, 'entrance'>, StageAssets> = {
   story: {
-    desktop: `${BASE}F_story_desktop.jpg`,
-    mobile: `${BASE}F_story_mobile.jpg`,
-    poster: `${BASE}F_story_poster.jpg`,
-    webm: `${BASE}F_story_loop.webm`,
-    mp4: `${BASE}F_story_loop.mp4`,
+    still1280: `${BASE}story_1280.jpg`,
+    stillM: `${BASE}story_m.jpg`,
+    webm1280: `${BASE}story_1280.webm`,
+    mp41280: `${BASE}story_1280.mp4`,
+    webmM: `${BASE}story_m.webm`,
+    mp4M: `${BASE}story_m.mp4`,
   },
   no: {
-    desktop: `${BASE}F_no_desktop.jpg`,
-    mobile: `${BASE}F_no_mobile.jpg`,
-    poster: `${BASE}F_no_poster.jpg`,
-    webm: `${BASE}F_no_loop.webm`,
-    mp4: `${BASE}F_no_loop.mp4`,
+    still1280: `${BASE}no_1280.jpg`,
+    stillM: `${BASE}no_m.jpg`,
+    webm1280: `${BASE}no_1280.webm`,
+    mp41280: `${BASE}no_1280.mp4`,
+    webmM: `${BASE}no_m.webm`,
+    mp4M: `${BASE}no_m.mp4`,
   },
   hint: {
-    desktop: `${BASE}F_hint_desktop.jpg`,
-    mobile: `${BASE}F_hint_mobile.jpg`,
-    poster: `${BASE}F_hint_poster.jpg`,
-    webm: `${BASE}F_hint_loop.webm`,
-    mp4: `${BASE}F_hint_loop.mp4`,
+    still1280: `${BASE}hint_1280.jpg`,
+    stillM: `${BASE}hint_m.jpg`,
+    webm1280: `${BASE}hint_1280.webm`,
+    mp41280: `${BASE}hint_1280.mp4`,
+    webmM: `${BASE}hint_m.webm`,
+    mp4M: `${BASE}hint_m.mp4`,
   },
   yes: {
-    desktop: `${BASE}F_yes_desktop.jpg`,
-    mobile: `${BASE}F_yes_mobile.jpg`,
-    poster: `${BASE}F_yes_poster.jpg`,
-    webm: `${BASE}F_yes_loop.webm`,
-    mp4: `${BASE}F_yes_loop.mp4`,
+    still1280: `${BASE}yes_1280.jpg`,
+    stillM: `${BASE}yes_m.jpg`,
+    webm1280: `${BASE}yes_1280.webm`,
+    mp41280: `${BASE}yes_1280.mp4`,
+    webmM: `${BASE}yes_m.webm`,
+    mp4M: `${BASE}yes_m.mp4`,
   },
   final: {
-    desktop: `${BASE}F_final_desktop.jpg`,
-    mobile: `${BASE}F_final_mobile.jpg`,
+    still1280: `${BASE}final_1280.jpg`,
+    stillM: `${BASE}final_m.jpg`,
   },
   bill: {
-    desktop: `${BASE}F_bill_end_desktop.jpg`,
-    mobile: `${BASE}F_bill_end_mobile.jpg`,
-    poster: `${BASE}F_bill_slide_poster.jpg`,
-    webm: `${BASE}F_bill_slide.webm`,
-    mp4: `${BASE}F_bill_slide.mp4`,
+    still1280: `${BASE}bill_end_1280.jpg`,
+    stillM: `${BASE}bill_end_m.jpg`,
+    webm1280: `${BASE}bill_1280.webm`,
+    mp41280: `${BASE}bill_1280.mp4`,
+    webmM: `${BASE}bill_m.webm`,
+    mp4M: `${BASE}bill_m.mp4`,
   },
 };
 
-export function assetsFor(state: StageState): StageAssets {
+export const ENTRANCE = {
+  still1280: `${BASE}entrance_1280.jpg`,
+  stillM: `${BASE}entrance_m.jpg`,
+} as const;
+
+export function assetsFor(state: Exclude<VisualState, 'entrance'>): StageAssets {
   return ASSETS[state];
 }
 
@@ -64,116 +77,225 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function preloadImage(src: string): void {
+  const img = new Image();
+  img.src = src;
+}
+
+function fillVideo(
+  video: HTMLVideoElement,
+  webm: string | undefined,
+  mp4: string | undefined,
+  poster: string,
+): void {
+  video.poster = poster;
+  video.replaceChildren();
+  if (webm) {
+    const s = document.createElement('source');
+    s.src = webm;
+    s.type = 'video/webm';
+    video.append(s);
+  }
+  if (mp4) {
+    const s = document.createElement('source');
+    s.src = mp4;
+    s.type = 'video/mp4';
+    video.append(s);
+  }
+  video.load();
+}
+
+type LayerSlot = 'a' | 'b';
+
+function otherSlot(slot: LayerSlot): LayerSlot {
+  return slot === 'a' ? 'b' : 'a';
+}
+
 /**
- * Applies background for state. Desktop may lazy-load loop video;
- * mobile never loads video — static mobile JPG only.
+ * Single-frame stage: poster + video share the same box.
+ * Crossfade via two layers; bill plays once then holds bill_end.
  */
 export function applyStageVisual(
   root: HTMLElement,
-  state: StageState,
+  state: VisualState,
   opts: { playBillClip?: boolean; onBillEnded?: () => void } = {},
 ): void {
-  const assets = ASSETS[state];
   const mobile = isMobileViewport();
   const reduced = prefersReducedMotion();
-
-  root.style.setProperty('--bgd', `url("${assets.desktop}")`);
-  root.style.setProperty('--bgm', `url("${assets.mobile}")`);
   root.dataset.stage = state;
+  root.classList.toggle('is-mobile', mobile);
+  root.classList.toggle('is-entrance', state === 'entrance');
 
-  const videoWrap = root.querySelector<HTMLElement>('[data-stage-video]');
-  const video = root.querySelector<HTMLVideoElement>('video[data-loop]');
+  const frame = root.querySelector<HTMLElement>('[data-frame]');
+  if (!frame) return;
+
+  if (state === 'entrance') {
+    applyEntrance(root, mobile);
+    return;
+  }
+
+  const assets = ASSETS[state];
+  const still = mobile ? assets.stillM : assets.still1280;
+  const webm = mobile ? assets.webmM : assets.webm1280;
+  const mp4 = mobile ? assets.mp4M : assets.mp41280;
+
+  const activeSlot = (root.dataset.activeLayer as LayerSlot) || 'a';
+  const nextSlot = otherSlot(activeSlot);
+  const nextLayer = root.querySelector<HTMLElement>(`[data-layer="${nextSlot}"]`);
+  const activeLayer = root.querySelector<HTMLElement>(`[data-layer="${activeSlot}"]`);
+  if (!nextLayer || !activeLayer) return;
+
+  const nextImg = nextLayer.querySelector<HTMLImageElement>('img[data-poster]');
+  const nextVid = nextLayer.querySelector<HTMLVideoElement>('video[data-loop]');
+  if (nextImg) nextImg.src = still;
+
+  // bill hold frame is still-only; clip plays only via playBillClip on the bill layer
+  const useVideo = Boolean(webm && nextVid && !reduced && state !== 'bill' && state !== 'final');
+
+  if (useVideo && nextVid) {
+    fillVideo(nextVid, webm, mp4, still);
+    nextVid.muted = true;
+    nextVid.playsInline = true;
+    nextVid.loop = true;
+    void nextVid.play().catch(() => undefined);
+  } else if (nextVid) {
+    nextVid.pause();
+    nextVid.removeAttribute('src');
+    nextVid.replaceChildren();
+    nextVid.load();
+  }
+
+  // Preload likely next posters
+  if (state === 'story') {
+    preloadImage(mobile ? ASSETS.no.stillM : ASSETS.no.still1280);
+    preloadImage(mobile ? ASSETS.yes.stillM : ASSETS.yes.still1280);
+  } else if (state === 'no' || state === 'hint') {
+    preloadImage(mobile ? ASSETS.hint.stillM : ASSETS.hint.still1280);
+    preloadImage(mobile ? ASSETS.yes.stillM : ASSETS.yes.still1280);
+  } else if (state === 'yes' || state === 'final') {
+    preloadImage(mobile ? ASSETS.final.stillM : ASSETS.final.still1280);
+    preloadImage(mobile ? ASSETS.bill.stillM : ASSETS.bill.still1280);
+  }
+
+  const fadeMs = reduced ? 200 : 400;
+  nextLayer.classList.add('is-on');
+  activeLayer.classList.remove('is-on');
+  root.dataset.activeLayer = nextSlot;
+
+  window.setTimeout(() => {
+    const prevImg = activeLayer.querySelector<HTMLImageElement>('img[data-poster]');
+    const prevVid = activeLayer.querySelector<HTMLVideoElement>('video[data-loop]');
+    if (prevVid) {
+      prevVid.pause();
+      prevVid.replaceChildren();
+      prevVid.load();
+    }
+    if (prevImg && prevImg !== nextImg) prevImg.removeAttribute('src');
+  }, fadeMs + 50);
+
+  const billWrap = root.querySelector<HTMLElement>('[data-bill-layer]');
   const billVideo = root.querySelector<HTMLVideoElement>('video[data-bill]');
+  const billEnd = root.querySelector<HTMLImageElement>('img[data-bill-end]');
 
-  if (billVideo) {
-    billVideo.pause();
-    billVideo.removeAttribute('src');
-    billVideo.load();
-    billVideo.classList.remove('on');
-  }
-
-  if (mobile || reduced || !assets.webm || !video || !videoWrap) {
-    videoWrap?.classList.remove('on');
-    if (video) {
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    }
-  } else {
-    // Lazy: only current state poster first, then sources
-    video.poster = assets.poster ?? assets.desktop;
-    const needReload = video.dataset.state !== state;
-    if (needReload) {
-      video.dataset.state = state;
-      video.replaceChildren();
-      const sWebm = document.createElement('source');
-      sWebm.src = assets.webm;
-      sWebm.type = 'video/webm';
-      video.append(sWebm);
-      if (assets.mp4) {
-        const sMp4 = document.createElement('source');
-        sMp4.src = assets.mp4;
-        sMp4.type = 'video/mp4';
-        video.append(sMp4);
-      }
-      video.load();
-    }
-    video.muted = true;
-    video.loop = true;
-    video.playsInline = true;
-    void video.play().catch(() => {
-      /* autoplay may fail — poster remains */
-    });
-    videoWrap.classList.add('on');
-  }
-
-  if (opts.playBillClip && billVideo && !mobile) {
-    const billAssets = ASSETS.bill;
-    billVideo.poster = billAssets.poster ?? billAssets.desktop;
-    billVideo.replaceChildren();
-    if (billAssets.webm) {
-      const sWebm = document.createElement('source');
-      sWebm.src = billAssets.webm;
-      sWebm.type = 'video/webm';
-      billVideo.append(sWebm);
-    }
-    if (billAssets.mp4) {
-      const sMp4 = document.createElement('source');
-      sMp4.src = billAssets.mp4;
-      sMp4.type = 'video/mp4';
-      billVideo.append(sMp4);
-    }
+  if (opts.playBillClip && billWrap && billVideo && billEnd) {
+    const bill = ASSETS.bill;
+    const bStill = mobile ? bill.stillM : bill.still1280;
+    const bWebm = mobile ? bill.webmM : bill.webm1280;
+    const bMp4 = mobile ? bill.mp4M : bill.mp41280;
+    billEnd.src = bStill;
+    billEnd.hidden = true;
+    billWrap.classList.add('is-on');
+    fillVideo(billVideo, bWebm, bMp4, bStill);
     billVideo.loop = false;
     billVideo.muted = true;
     billVideo.playsInline = true;
-    billVideo.classList.add('on');
-    const ended = () => {
-      billVideo.classList.remove('on');
+    billVideo.hidden = false;
+
+    const finish = () => {
+      billVideo.pause();
+      billVideo.hidden = true;
+      billEnd.hidden = false;
+      // Hold end frame on bill layer; underlying layers show bill_end too
+      if (nextImg) nextImg.src = bStill;
       opts.onBillEnded?.();
-      billVideo.removeEventListener('ended', ended);
+      billVideo.removeEventListener('ended', finish);
     };
-    billVideo.addEventListener('ended', ended);
-    billVideo.load();
-    void billVideo.play().catch(() => {
-      ended();
-    });
-  } else if (opts.playBillClip && mobile) {
-    // No video on mobile — jump to end frame via CSS bg already set to bill end
-    opts.onBillEnded?.();
+
+    if (reduced || !bWebm) {
+      finish();
+    } else {
+      billVideo.addEventListener('ended', finish);
+      billVideo.load();
+      void billVideo.play().catch(() => finish());
+    }
+  } else if (billWrap && !opts.playBillClip) {
+    billWrap.classList.remove('is-on');
+    if (billVideo) {
+      billVideo.pause();
+      billVideo.hidden = true;
+    }
   }
+}
+
+function applyEntrance(root: HTMLElement, mobile: boolean): void {
+  const still = mobile ? ENTRANCE.stillM : ENTRANCE.still1280;
+  const slot = (root.dataset.activeLayer as LayerSlot) || 'a';
+  const layer = root.querySelector<HTMLElement>(`[data-layer="${slot}"]`);
+  const img = layer?.querySelector<HTMLImageElement>('img[data-poster]');
+  const vid = layer?.querySelector<HTMLVideoElement>('video[data-loop]');
+  if (img) img.src = still;
+  if (vid) {
+    vid.pause();
+    vid.replaceChildren();
+    vid.load();
+  }
+  layer?.classList.add('is-on');
+  const other = root.querySelector<HTMLElement>(`[data-layer="${otherSlot(slot)}"]`);
+  other?.classList.remove('is-on');
+  root.querySelector('[data-bill-layer]')?.classList.remove('is-on');
+  preloadImage(mobile ? ASSETS.story.stillM : ASSETS.story.still1280);
+}
+
+/** Door zoom (~65% x / 50% y, 900ms) then crossfade into story. */
+export function playEntranceTransition(
+  root: HTMLElement,
+  onDone: () => void,
+): void {
+  const reduced = prefersReducedMotion();
+  const frame = root.querySelector<HTMLElement>('[data-frame]');
+  if (!frame || reduced) {
+    onDone();
+    return;
+  }
+  frame.classList.add('is-zooming');
+  const done = () => {
+    frame.classList.remove('is-zooming');
+    frame.removeEventListener('transitionend', done);
+    onDone();
+  };
+  frame.addEventListener('transitionend', done);
+  window.setTimeout(done, 950);
 }
 
 export function stageShellHtml(): string {
   return `
-    <div class="stage" data-stage-root>
-      <div class="stage__bg" aria-hidden="true"></div>
-      <div class="stage__vid" data-stage-video>
-        <video data-loop muted playsinline loop></video>
+    <div class="stage" data-stage-root data-active-layer="a">
+      <div class="stage__veil" aria-hidden="true"></div>
+      <div class="stage__frame" data-frame>
+        <div class="stage__layer is-on" data-layer="a">
+          <img data-poster alt="" />
+          <video data-loop muted playsinline></video>
+        </div>
+        <div class="stage__layer" data-layer="b">
+          <img data-poster alt="" />
+          <video data-loop muted playsinline></video>
+        </div>
+        <div class="stage__layer stage__layer--bill" data-bill-layer>
+          <video data-bill muted playsinline></video>
+          <img data-bill-end alt="" hidden />
+        </div>
+        <div class="stage__ui" data-stage-ui></div>
       </div>
-      <div class="stage__vid stage__vid--bill" data-bill-wrap>
-        <video data-bill muted playsinline></video>
-      </div>
-      <div class="stage__ui" data-stage-ui></div>
     </div>
   `;
 }

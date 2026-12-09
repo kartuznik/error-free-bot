@@ -7,7 +7,7 @@ import {
   HOW_MADE_WORKFLOW_H3,
   renderHowMade,
 } from '../src/screens/how-made';
-import { RECONSTRUCTION_NOTE } from '../src/lib/receipt-types';
+import { RECEIPT_CAUSES } from '../src/lib/receipt-types';
 
 const ROOT = join(process.cwd());
 
@@ -84,7 +84,8 @@ describe('built HTML guards', () => {
     }
     expect(bundle).toContain('Ефим');
     expect(bundle).not.toMatch(/(^|[^а-яёА-ЯЁ])Кирилл([^а-яёА-ЯЁ]|$)/);
-    expect(bundle).toContain(RECONSTRUCTION_NOTE);
+    expect(bundle).toContain(RECEIPT_CAUSES[2]);
+    expect(bundle).toContain('реконструкция');
     expect(bundle).not.toMatch(/Ефим (заметил|нашёл|поймал)|нашёл Ефим/);
     expect(bundle).not.toContain('заполняет Ефим');
   });

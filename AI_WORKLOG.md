@@ -84,6 +84,15 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 - Реконструкция: только заказ 3 (сцена + ровно 1× в чеке); убрана из финала; тест f расширен.
 - `npm test` 21/21; `npm run e2e` 16/16; metrics: scrollH390=844, scrollW320=320, contrast 15.82.
 
+### Этап 9. v4 — вход, один кадр, живой mobile, короткий чек
+
+| Метка | Событие |
+|---|---|
+| Начало | 09.12.2026 14:42:23 MSK |
+| Конец | 09.12.2026 14:45:30 MSK |
+
+Апрув с уточнениями: pixel-diff порог числом + факт в отчёт; entrance_m + наезд на mobile; zip v3/v4 и `_incoming/` только в `.gitignore`. Замена `F_*` на `*_1280/*_m`. Сцена 16:9 один кадр, кроссфейд, entrance, короткий чек (4 причины), guards обновлены. `npm test` 22/22; size bar 3.13 MiB / first 368 KiB; `npm run e2e` 40/40; pixel-diff meanAbs=2.089 (порог 18). Без пуша до «ПУШ».
+
 ### Этап 1. Материалы, Pages, пробный PNG-чек
 
 | Метка | Событие |
@@ -124,6 +133,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | 6. План v3 | 09.12.2026 12:47:06 MSK | 09.12.2026 12:51:00 MSK | ≈4 мин |
 | 7. Код v3 (сцена/guards/size) | 09.12.2026 12:51:56 MSK | 09.12.2026 13:00:17 MSK | ≈8 мин |
 | 8. Доделка e2e/фон/чек | 09.12.2026 13:24:15 MSK | 09.12.2026 13:27:10 MSK | ≈3 мин |
+| 9. v4 вход/кадр/мобильный/короткий чек | 09.12.2026 14:42:23 MSK | 09.12.2026 14:45:30 MSK | ≈3 мин |
 
 Токены: недоступно.
 
@@ -153,6 +163,8 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | Чек: slice(0,100) + source id | «эт.» и saldo-continue | Ефим | Полный текст + `sources.label`; guard |
 | RECONSTRUCTION_NOTE в финале | Дубль вне заказа 3 | Ефим | Только заказ 3; тест f = 1× в чеке |
 | Долгий `vite preview` в терминале | Сессия зависает | Ефим | Только `npm run e2e` + rule no-hanging-servers |
+| Mobile story height 0 во flex | Видно только «читать дальше» | Ефим | `flex-shrink:0` + max-height clamp; e2e seed с текстом wrongReply |
+| e2e lastReply: `wrong` | На экране ключ вместо реплики | Ефим | В helpers — текст из scenario |
 
 ---
 

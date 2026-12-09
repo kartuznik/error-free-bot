@@ -1,40 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { canvasReceiptRequiredPhrases } from '../src/lib/receipt-text';
-import {
-  RECONSTRUCTION_NOTE,
-  type ReceiptData,
-} from '../src/lib/receipt-types';
+import { canvasReceiptRequiredPhrases, assertShortReceipt } from '../src/lib/receipt-text';
+import { RECEIPT_CAUSES, type ReceiptData } from '../src/lib/receipt-types';
 
 function sample(): ReceiptData {
   return {
     checkNo: '0001',
     createdAtMs: Date.now(),
-    orderTitlesInVisitorOrder: ['a', 'b', 'c', 'd'],
     caught: [
-      {
-        orderId: 3,
-        orderTitle: 'x',
-        answerLabel: 'y',
-        firstTry: true,
-        caseText: 'z',
-        sourceLabel: 's',
-        sourceUrl: 'https://example.com',
-        reconstructionNote: RECONSTRUCTION_NOTE,
-      },
+      { orderId: 1, cause: RECEIPT_CAUSES[0], firstTry: true, withHint: false },
+      { orderId: 2, cause: RECEIPT_CAUSES[1], firstTry: true, withHint: false },
+      { orderId: 3, cause: RECEIPT_CAUSES[2], firstTry: false, withHint: true },
+      { orderId: 4, cause: RECEIPT_CAUSES[3], firstTry: true, withHint: false },
     ],
     firstTryCount: 3,
-    reasons: ['r1', 'r2', 'r3'],
-    siteUrl: 'https://kartuznik.github.io/error-free-bot/',
     repoUrl: 'https://github.com/kartuznik/error-free-bot',
-    telegram: '@kartuznik',
   };
 }
 
 describe('canvas receipt required phrases', () => {
-  it('includes bartender script, first-try score, reconstruction', () => {
+  it('includes bartender Efim, score, reconstruction cause', () => {
     const phrases = canvasReceiptRequiredPhrases(sample());
-    expect(phrases).toContain('Бармен: скрипт');
-    expect(phrases).toContain(RECONSTRUCTION_NOTE);
-    expect(phrases.some((p) => p.includes('с первого раза'))).toBe(true);
+    expect(phrases).toContain('Бармен: Ефим');
+    expect(phrases).toContain(RECEIPT_CAUSES[2]);
+    expect(phrases.some((p) => p.includes('из 4'))).toBe(true);
+  });
+
+  it('short receipt has ≤12 lines and no explanations', () => {
+    expect(() => assertShortReceipt(sample())).not.toThrow();
   });
 });

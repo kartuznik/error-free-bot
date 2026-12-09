@@ -12,11 +12,13 @@ export interface OrderProgress {
 }
 
 export interface SessionState {
-  readonly schemaVersion: 2;
+  readonly schemaVersion: 3;
   readonly orderOrder: OrderId[];
   readonly progress: Record<OrderId, OrderProgress>;
   readonly startedAtMs: number;
   readonly billPlayed: boolean;
+  /** After first «Войти»; reset keeps true so guest returns to bar, not street. */
+  readonly entered: boolean;
 }
 
 export function emptyProgress(orderId: OrderId): OrderProgress {
@@ -31,9 +33,9 @@ export function emptyProgress(orderId: OrderId): OrderProgress {
   };
 }
 
-export function createSession(now = Date.now()): SessionState {
+export function createSession(now = Date.now(), entered = false): SessionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     orderOrder: [],
     progress: {
       1: emptyProgress(1),
@@ -43,6 +45,7 @@ export function createSession(now = Date.now()): SessionState {
     },
     startedAtMs: now,
     billPlayed: false,
+    entered,
   };
 }
 

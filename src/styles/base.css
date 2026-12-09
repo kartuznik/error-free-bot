@@ -243,9 +243,21 @@ summary:focus-visible {
 
 .receipt__meta {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
-  margin: 0 0 18px;
+  margin: 0 0 12px;
+}
+
+.receipt__lines p {
+  font-size: 14px;
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+
+.receipt__score {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 12px 0 8px;
 }
 
 .receipt__section {
@@ -256,7 +268,7 @@ summary:focus-visible {
 
 .receipt__section h3 {
   font-family: 'Inter Tight', 'Inter', sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -265,7 +277,7 @@ summary:focus-visible {
 
 .receipt__section p,
 .receipt__section li {
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 6px;
 }
 
@@ -286,10 +298,15 @@ summary:focus-visible {
 }
 
 .receipt__foot {
-  margin-top: 18px;
+  margin-top: 12px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.5;
+  word-break: break-all;
+}
+
+.receipt__foot a {
+  color: inherit;
 }
 
 .visually-hidden {

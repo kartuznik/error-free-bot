@@ -1,7 +1,6 @@
 import { domToPng } from 'modern-screenshot';
 import { moscowDateTimeLabel, receiptFilename } from './moscow-time';
 import type { ReceiptData } from './receipt-types';
-import { RECONSTRUCTION_NOTE } from './receipt-types';
 import { formatCaughtLine, receiptScoreLine } from './receipt-text';
 import { bindRussianTypography } from './typography';
 
@@ -23,7 +22,7 @@ export interface ReceiptBlobResult {
 
 export function buildReceiptElement(data: ReceiptData): HTMLElement {
   const root = document.createElement('div');
-  root.className = 'receipt';
+  root.className = 'receipt receipt--short';
   root.setAttribute('data-receipt', 'true');
 
   const head = document.createElement('p');
@@ -32,60 +31,34 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
 
   const meta = document.createElement('p');
   meta.className = 'receipt__meta';
-  meta.innerHTML = [
-    bindRussianTypography(moscowDateTimeLabel(data.createdAtMs)),
-    bindRussianTypography('Бармен: скрипт'),
-    bindRussianTypography('Проверяющий: гость сайта'),
-  ].join('<br />');
+  meta.textContent = bindRussianTypography(moscowDateTimeLabel(data.createdAtMs));
 
-  const stamp = document.createElement('div');
-  stamp.className = 'receipt__stamp';
-  stamp.textContent = 'ПРИНЯТО';
-
-  const served = document.createElement('section');
-  served.className = 'receipt__section';
-  served.innerHTML = `<h3>${bindRussianTypography('Подано')}</h3>`;
-  const servedList = document.createElement('ol');
-  for (const title of data.orderTitlesInVisitorOrder) {
-    const li = document.createElement('li');
-    li.textContent = bindRussianTypography(title);
-    servedList.append(li);
-  }
-  served.append(servedList);
-
-  const spoiled = document.createElement('section');
-  spoiled.className = 'receipt__section';
-  spoiled.innerHTML = `<h3>${bindRussianTypography('Поймано')}</h3>`;
+  const list = document.createElement('div');
+  list.className = 'receipt__lines';
   for (const item of data.caught) {
     const p = document.createElement('p');
     p.textContent = bindRussianTypography(formatCaughtLine(item));
-    spoiled.append(p);
+    list.append(p);
   }
 
-  const score = document.createElement('section');
-  score.className = 'receipt__section';
-  score.innerHTML = `<h3>${bindRussianTypography('Счёт')}</h3><p>${bindRussianTypography(receiptScoreLine(data))}</p>`;
+  const score = document.createElement('p');
+  score.className = 'receipt__score';
+  score.textContent = bindRussianTypography(receiptScoreLine(data));
 
-  const reasons = document.createElement('section');
-  reasons.className = 'receipt__section';
-  reasons.innerHTML = `<h3>${bindRussianTypography('Три причины')}</h3>`;
-  const reasonList = document.createElement('ol');
-  for (const reason of data.reasons) {
-    const li = document.createElement('li');
-    li.textContent = bindRussianTypography(reason);
-    reasonList.append(li);
-  }
-  reasons.append(reasonList);
+  const bartender = document.createElement('p');
+  bartender.className = 'receipt__meta';
+  bartender.textContent = bindRussianTypography('Бармен: Ефим');
 
   const foot = document.createElement('p');
   foot.className = 'receipt__foot';
-  foot.innerHTML = [
-    bindRussianTypography(`Telegram ${data.telegram}`),
-    data.siteUrl,
-    data.repoUrl,
-  ].join('<br />');
+  const a = document.createElement('a');
+  a.href = data.repoUrl;
+  a.textContent = data.repoUrl;
+  a.rel = 'noopener noreferrer';
+  a.target = '_blank';
+  foot.append(a);
 
-  root.append(head, meta, stamp, served, spoiled, score, reasons, foot);
+  root.append(head, meta, list, score, bartender, foot);
   return root;
 }
 
@@ -115,7 +88,6 @@ export async function compressPngBlob(
   blob: Blob,
   colors = 128,
 ): Promise<{ blob: Blob; widthPx: number }> {
-  // Lazy: UPNG+pako only when saving PNG — not on first screen.
   const UPNG = (await import('upng-js')).default;
   const url = URL.createObjectURL(blob);
   try {
@@ -177,40 +149,22 @@ async function renderWithModernScreenshot(el: HTMLElement): Promise<Blob> {
   return res.blob();
 }
 
-/** Canvas fallback must include reconstruction note for order 3 and «Бармен: скрипт». */
+/** Canvas fallback — short receipt copy. */
 export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   await waitForFonts();
-  const width = 840;
-  const lineH = 28;
-  const pad = 40;
+  const width = 640;
+  const lineH = 26;
+  const pad = 32;
   const lines: string[] = [
     `Ботобар · чек № ${data.checkNo}`,
     moscowDateTimeLabel(data.createdAtMs),
-    'Бармен: скрипт',
-    'Проверяющий: гость сайта',
-    '',
-    'Подано:',
-    ...data.orderTitlesInVisitorOrder.map((t, i) => `${i + 1}. ${t}`),
-    '',
-    'Поймано:',
-    ...data.caught.map((item) => {
-      const note =
-        item.reconstructionNote ?? (item.orderId === 3 ? RECONSTRUCTION_NOTE : '');
-      const base = `${item.orderId}. ${item.answerLabel} · ${item.firstTry ? 'с первого раза' : 'не с первого'}`;
-      return note ? `${base} · ${note}` : base;
-    }),
-    '',
+    ...data.caught.map(formatCaughtLine),
     receiptScoreLine(data),
-    '',
-    'Три причины:',
-    ...data.reasons.map((r, i) => `${i + 1}. ${r}`),
-    '',
-    `Telegram ${data.telegram}`,
-    data.siteUrl,
+    'Бармен: Ефим',
     data.repoUrl,
   ];
 
-  const height = pad * 2 + lines.length * lineH + 80;
+  const height = pad * 2 + lines.length * lineH + 24;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -222,63 +176,21 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   ctx.strokeStyle = '#111110';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, width - 2, height - 2);
-  ctx.setLineDash([4, 6]);
-  ctx.beginPath();
-  ctx.moveTo(24, 16);
-  ctx.lineTo(24, height - 16);
-  ctx.stroke();
-  ctx.setLineDash([]);
 
   ctx.fillStyle = '#111110';
   let y = pad + 10;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    if (i === 0) ctx.font = '700 28px "Inter Tight", "Inter", sans-serif';
-    else if (i < 4) ctx.font = '400 16px "JetBrains Mono", monospace';
-    else ctx.font = '400 16px Inter, sans-serif';
-    wrapCanvasText(ctx, line, pad + 16, y, width - pad * 2 - 16, lineH);
-    y += line.includes(RECONSTRUCTION_NOTE) ? lineH * 2 : lineH;
+    if (i === 0) ctx.font = '700 22px "Inter Tight", "Inter", sans-serif';
+    else if (i === 1 || i >= lines.length - 2) ctx.font = '400 14px "JetBrains Mono", monospace';
+    else ctx.font = '400 15px Inter, sans-serif';
+    ctx.fillText(line, pad, y);
+    y += lineH;
   }
-
-  ctx.save();
-  ctx.translate(width - 160, 120);
-  ctx.rotate((-12 * Math.PI) / 180);
-  ctx.strokeStyle = '#d8281b';
-  ctx.fillStyle = '#d8281b';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(-70, -18, 140, 36);
-  ctx.font = '500 18px "JetBrains Mono", monospace';
-  ctx.fillText('ПРИНЯТО', -52, 6);
-  ctx.restore();
 
   const raw = await canvasToBlob(canvas);
   const compressed = await compressPngBlob(raw);
   return compressed.blob;
-}
-
-function wrapCanvasText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number,
-): void {
-  if (!text) return;
-  const words = text.split(' ');
-  let line = '';
-  let yy = y;
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      ctx.fillText(line, x, yy);
-      line = word;
-      yy += lineHeight;
-    } else {
-      line = test;
-    }
-  }
-  if (line) ctx.fillText(line, x, yy);
 }
 
 export async function renderReceiptPng(

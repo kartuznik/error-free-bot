@@ -6,7 +6,7 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
-export const STORAGE_KEY = 'botobar:session:v2';
+export const STORAGE_KEY = 'botobar:session:v3';
 
 export function resolveKeyValueStorage(
   storageProvider?: () => KeyValueStorage | null,
@@ -31,7 +31,12 @@ export function resolveKeyValueStorage(
 function isSession(data: unknown): data is SessionState {
   if (typeof data !== 'object' || data === null) return false;
   const rec = data as Record<string, unknown>;
-  return rec.schemaVersion === 2 && typeof rec.progress === 'object' && rec.progress !== null;
+  return (
+    rec.schemaVersion === 3 &&
+    typeof rec.progress === 'object' &&
+    rec.progress !== null &&
+    typeof rec.entered === 'boolean'
+  );
 }
 
 export function loadSession(
@@ -69,11 +74,13 @@ export function saveSession(
 export function resetSession(
   storageProvider?: () => KeyValueStorage | null,
 ): SessionState {
-  const next = createSession();
+  // Stay inside the bar — do not return to the street entrance.
+  const next = createSession(Date.now(), true);
   const storage = resolveKeyValueStorage(storageProvider);
   if (storage) {
     try {
       storage.removeItem(STORAGE_KEY);
+      storage.removeItem('botobar:session:v2');
       storage.removeItem('botobar:session:v1');
     } catch {
       // ignore

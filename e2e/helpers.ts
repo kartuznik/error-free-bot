@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
 
-export const STORAGE_KEY = 'botobar:session:v2';
+export const STORAGE_KEY = 'botobar:session:v3';
 
-export type StageName = 'story' | 'no' | 'hint' | 'yes' | 'final' | 'bill';
+/** Mean absolute RGB diff threshold (0–255) for poster vs video frame. */
+export const PIXEL_DIFF_THRESHOLD = 18;
+
+export type StageName = 'entrance' | 'story' | 'no' | 'hint' | 'yes' | 'final' | 'bill';
 
 function progress(
   orderId: 1 | 2 | 3 | 4,
@@ -26,7 +29,6 @@ function progress(
   };
 }
 
-/** Seed session so a given visual stage is on screen after reload. */
 export async function seedStage(page: Page, stage: StageName): Promise<string> {
   const solved = {
     1: progress(1, 'yes', { solved: true, firstTry: true }),
@@ -38,9 +40,25 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
   let hash = '#/';
   let state: Record<string, unknown>;
 
-  if (stage === 'story') {
+  if (stage === 'entrance') {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      orderOrder: [],
+      progress: {
+        1: progress(1, 'story'),
+        2: progress(2, 'story'),
+        3: progress(3, 'story'),
+        4: progress(4, 'story'),
+      },
+      startedAtMs: Date.now(),
+      billPlayed: false,
+      entered: false,
+    };
+    hash = '#/';
+  } else if (stage === 'story') {
+    state = {
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [],
       progress: {
         1: progress(1, 'story'),
@@ -54,12 +72,14 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/order/1';
   } else if (stage === 'no') {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [],
       progress: {
         1: progress(1, 'no', {
           triedWrongIds: ['o1-a'],
-          lastReply: 'wrong',
+          lastReply:
+            'Модель честно ответила на то, что ей прислали. Интереснее, что именно ей прислали.',
         }),
         2: progress(2, 'story'),
         3: progress(3, 'story'),
@@ -71,13 +91,15 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/order/1';
   } else if (stage === 'hint') {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [],
       progress: {
         1: progress(1, 'hint', {
           triedWrongIds: ['o1-a', 'o1-c'],
           hintOpened: true,
-          lastReply: 'wrong',
+          lastReply:
+            'Я тоже сначала так подумал, но проверил руками: одно нажатие, а дубль всё равно есть.',
         }),
         2: progress(2, 'story'),
         3: progress(3, 'story'),
@@ -89,7 +111,8 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/order/1';
   } else if (stage === 'yes') {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [1],
       progress: {
         1: progress(1, 'yes', { solved: true, firstTry: true }),
@@ -103,7 +126,8 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/order/1';
   } else if (stage === 'final') {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [1, 2, 3, 4],
       progress: solved,
       startedAtMs: Date.now(),
@@ -112,7 +136,8 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/final';
   } else {
     state = {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      entered: true,
       orderOrder: [1, 2, 3, 4],
       progress: solved,
       startedAtMs: Date.now(),

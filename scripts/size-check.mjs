@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join } from 'node:path';
 
 const DIST = 'dist';
 const BAR_MAX = 4 * 1024 * 1024;
@@ -33,7 +33,6 @@ const barFiles = walk(join(DIST, 'bar'));
 const barBytes = sum(barFiles);
 
 const deferred = /\.(webm|mp4)$/i;
-// Receipt palette encoder (upng/pako) is dynamic-imported on PNG save — not first paint.
 const deferredChunk = /upng|pako/i;
 const appFiles = walk(DIST, (p, name) => {
   const norm = p.replace(/\\/g, '/');
@@ -44,9 +43,9 @@ const appFiles = walk(DIST, (p, name) => {
 });
 const appBytes = sum(appFiles);
 
-// One viewport at a time: desktop uses desktop+poster; mobile uses mobile still only (no video).
-const desktopFirst = appBytes + fileSize('F_story_desktop.jpg') + fileSize('F_story_poster.jpg');
-const mobileFirst = appBytes + fileSize('F_story_mobile.jpg');
+// First paint: app + entrance still (video deferred). Desktop entrance_1280, mobile entrance_m.
+const desktopFirst = appBytes + fileSize('entrance_1280.jpg');
+const mobileFirst = appBytes + fileSize('entrance_m.jpg');
 const firstBytes = Math.max(desktopFirst, mobileFirst);
 
 console.log(

@@ -1,67 +1,69 @@
-import { getOrder } from '../data/scenario';
 import type { ReceiptCaughtIngredient, ReceiptData } from './receipt-types';
-import { RECONSTRUCTION_NOTE } from './receipt-types';
-import { SOURCES, type SourceEntry } from './sources';
+import { RECEIPT_CAUSES, RECONSTRUCTION_NOTE } from './receipt-types';
 
 export function receiptScoreLine(data: ReceiptData): string {
-  return `с первого раза ${data.firstTryCount} из 4`;
+  return `${data.firstTryCount} из 4`;
+}
+
+export function formatCaughtLine(item: ReceiptCaughtIngredient): string {
+  const mark = item.firstTry ? '✓ с первого раза' : 'с подсказки';
+  return `${item.orderId}. ${item.cause} — ${mark}`;
+}
+
+export function receiptLines(data: ReceiptData): string[] {
+  return [
+    `Ботобар · чек № ${data.checkNo}`,
+    // date filled by renderer with moscow label — placeholder counted in tests via build
+    ...data.caught.map(formatCaughtLine),
+    receiptScoreLine(data),
+    'Бармен: Ефим',
+    data.repoUrl,
+  ];
 }
 
 /** Phrases the Canvas fallback (and its tests) must always include. */
 export function canvasReceiptRequiredPhrases(data: ReceiptData): string[] {
-  const phrases = ['Бармен: скрипт', receiptScoreLine(data)];
-  const hasOrder3 = data.caught.some((c) => c.orderId === 3);
-  if (hasOrder3) phrases.push(RECONSTRUCTION_NOTE);
-  return phrases;
+  return ['Бармен: Ефим', receiptScoreLine(data), RECEIPT_CAUSES[2]];
 }
 
-export function formatCaughtLine(item: ReceiptCaughtIngredient): string {
-  const tryLabel = item.firstTry ? 'с первого раза' : 'не с первого раза';
-  const note = item.reconstructionNote ? ` — ${item.reconstructionNote}` : '';
-  return `${item.orderId}. ${item.answerLabel} (${tryLabel}). ${item.caseText}. ${item.sourceLabel}${note}`;
+export function receiptPlainText(data: ReceiptData, dateLabel: string): string {
+  const lines = [
+    `Ботобар · чек № ${data.checkNo}`,
+    dateLabel,
+    ...data.caught.map(formatCaughtLine),
+    receiptScoreLine(data),
+    'Бармен: Ефим',
+    data.repoUrl,
+  ];
+  return lines.join('\n');
 }
 
-export function receiptCaughtPlainText(data: ReceiptData): string {
-  return data.caught.map(formatCaughtLine).join('\n');
+export function countReceiptTextLines(data: ReceiptData, dateLabel = 'date'): number {
+  return receiptPlainText(data, dateLabel).split('\n').filter((l) => l.trim().length > 0).length;
 }
 
-/** Stub like «поймал эт.» — long word + short fragment + period. */
-export function hasMidWordTruncation(text: string): boolean {
-  return /\p{L}{4,}\s+\p{L}{1,3}\.(?=\s|[—–-]|$)/u.test(text);
-}
-
-export function assertReceiptCopyClean(
-  data: ReceiptData,
-  sources: readonly SourceEntry[] = SOURCES,
-): void {
-  const blob = receiptCaughtPlainText(data);
-  for (const src of sources) {
-    if (blob.includes(src.id)) {
-      throw new Error(`Receipt must not contain manifest id «${src.id}»`);
+export function assertShortReceipt(data: ReceiptData, dateLabel = '9 декабря 2026, 12:00 MSK'): void {
+  const text = receiptPlainText(data, dateLabel);
+  const lines = text.split('\n').filter((l) => l.trim().length > 0);
+  if (lines.length > 12) {
+    throw new Error(`Receipt has ${lines.length} text lines, max 12`);
+  }
+  for (const cause of RECEIPT_CAUSES) {
+    if (!text.includes(cause)) {
+      throw new Error(`Receipt missing cause «${cause}»`);
     }
   }
-  for (const item of data.caught) {
-    const order = getOrder(item.orderId);
-    const src = sources.find((s) => s.id === order.sourceId);
-    if (item.caseText !== order.correctExplanation) {
-      throw new Error(`Order ${item.orderId}: caseText must be the full correctExplanation`);
-    }
-    if (!src || item.sourceLabel !== src.label) {
-      throw new Error(`Order ${item.orderId}: sourceLabel must be human label, not id`);
-    }
-    if (item.sourceLabel === order.sourceId || sources.some((s) => s.id === item.sourceLabel)) {
-      throw new Error(`Order ${item.orderId}: sourceLabel looks like a manifest id`);
-    }
+  // No long explanations / old copy
+  if (text.includes('Да, вот он') || text.includes('saldo-') || text.includes('Поймано')) {
+    throw new Error('Receipt contains explanation or manifest residue');
   }
-  if (hasMidWordTruncation(blob)) {
-    throw new Error('Receipt plain text has mid-word truncation');
+  if (text.includes(RECONSTRUCTION_NOTE)) {
+    throw new Error('Full RECONSTRUCTION_NOTE must not appear in short receipt');
   }
-  const reconCount = blob.split(RECONSTRUCTION_NOTE).length - 1;
-  const needsRecon = data.caught.some((c) => c.orderId === 3);
-  if (needsRecon && reconCount !== 1) {
-    throw new Error(`RECONSTRUCTION_NOTE must appear exactly once in receipt, got ${reconCount}`);
+  if (!text.includes('(реконструкция)')) {
+    throw new Error('Order 3 cause must keep (реконструкция) mark');
   }
-  if (!needsRecon && reconCount !== 0) {
-    throw new Error(`RECONSTRUCTION_NOTE must be absent when order 3 is missing, got ${reconCount}`);
+  if (!text.includes('Бармен: Ефим')) {
+    throw new Error('Receipt must say Бармен: Ефим');
   }
 }

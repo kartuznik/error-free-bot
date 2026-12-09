@@ -1,13 +1,10 @@
 import {
   applyStageVisual,
+  playEntranceTransition,
   stageShellHtml,
 } from '../components/bar-stage';
 import { showStatusToast } from '../components/toast';
-import {
-  SCENARIO,
-  getOrder,
-  type OrderId,
-} from '../data/scenario';
+import { SCENARIO, getOrder, type OrderId } from '../data/scenario';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   allSolved,
@@ -24,11 +21,9 @@ import {
   renderReceiptPng,
 } from '../lib/receipt-render';
 import {
-  REASONS,
-  RECONSTRUCTION_NOTE,
+  RECEIPT_CAUSES,
   REPO_URL,
   SITE_URL,
-  TELEGRAM,
   type ReceiptData,
 } from '../lib/receipt-types';
 import { sourceById } from '../lib/sources';
@@ -61,46 +56,40 @@ function setRoute(route: Route): void {
 }
 
 function buildReceiptData(state: SessionState): ReceiptData {
-  const orderTitlesInVisitorOrder = state.orderOrder.map((id) => getOrder(id).title);
-  const caught = state.orderOrder.map((id) => {
-    const order = getOrder(id);
-    const correct = order.options.find((o) => o.correct)!;
-    const src = sourceById(order.sourceId);
+  const caught = ([1, 2, 3, 4] as OrderId[]).map((id) => {
     const p = state.progress[id];
     return {
       orderId: id,
-      orderTitle: order.title,
-      answerLabel: correct.label,
+      cause: RECEIPT_CAUSES[id - 1]!,
       firstTry: p.firstTry,
-      caseText: order.correctExplanation,
-      sourceLabel: src.label,
-      sourceUrl: src.url,
-      reconstructionNote: order.reconstruction ? RECONSTRUCTION_NOTE : undefined,
+      withHint: p.hintOpened,
     };
   });
 
   return {
     checkNo: String(state.startedAtMs).slice(-4),
     createdAtMs: Date.now(),
-    orderTitlesInVisitorOrder,
     caught,
     firstTryCount: firstTryScore(state),
-    reasons: [...REASONS],
-    siteUrl: SITE_URL,
     repoUrl: REPO_URL,
-    telegram: TELEGRAM,
   };
+}
+
+function headerHow(): string {
+  return `<a class="how-btn" href="#/how">${bindRussianTypography('Как это сделано')}</a>`;
 }
 
 export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   let state = loadSession();
-  if (state.schemaVersion !== 2) state = createSession();
+  if (state.schemaVersion !== 3) state = createSession();
 
   const host = document.createElement('div');
   host.className = 'receipt-host';
   host.id = 'receipt-host';
   host.setAttribute('aria-hidden', 'true');
   document.body.append(host);
+
+  const storyExpanded = new Set<OrderId>();
 
   function persist(): void {
     saveSession(state);
@@ -118,27 +107,61 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const root = app.querySelector<HTMLElement>('[data-stage-root]')!;
     const ui = app.querySelector<HTMLElement>('[data-stage-ui]')!;
 
+    if (!state.entered) {
+      ui.innerHTML = renderEntrance();
+      applyStageVisual(root, 'entrance');
+      bindEntrance(root);
+      applyTypographyToSubtree(ui);
+      return;
+    }
+
     if (route.name === 'home') {
       ui.innerHTML = renderHome();
       applyStageVisual(root, 'story');
+      bindChrome();
     } else if (route.name === 'order') {
       ui.innerHTML = renderOrder(route.orderId);
       applyStageVisual(root, state.progress[route.orderId].stage);
       bindOrder(route.orderId, root);
+      bindChrome();
     } else {
       ui.innerHTML = renderFinal();
       applyStageVisual(root, state.billPlayed ? 'bill' : 'final');
       bindFinal(root);
+      bindChrome();
     }
 
     applyTypographyToSubtree(ui);
-    bindChrome();
   }
 
   function bindChrome(): void {
     app.querySelector('#btn-reset')?.addEventListener('click', () => {
       state = resetSession();
       setRoute({ name: 'home' });
+      render();
+    });
+  }
+
+  function renderEntrance(): string {
+    return `
+      <header class="top">
+        <div class="brand">Ботобар</div>
+        ${headerHow()}
+      </header>
+      <div class="col col--entrance">
+        <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
+        <p class="story">${bindRussianTypography('Бармен расскажет 4 истории. Угадаешь, что сломалось?')}</p>
+        <button type="button" class="btn big" id="btn-enter">${bindRussianTypography('Войти')}</button>
+      </div>`;
+  }
+
+  function bindEntrance(root: HTMLElement): void {
+    app.querySelector('#btn-enter')?.addEventListener('click', () => {
+      playEntranceTransition(root, () => {
+        state = { ...state, entered: true };
+        persist();
+        render();
+      });
     });
   }
 
@@ -155,7 +178,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         return `<button type="button" class="order-pill" data-go-order="${o.id}" ${done ? 'disabled' : ''}>
           <span class="order-pill__n">Заказ ${o.id}</span>
           <span class="order-pill__t">${bindRussianTypography(o.title)}</span>
-          ${done ? '<span class="badge">готово</span>' : ''}
+          ${done ? `<span class="badge">${bindRussianTypography('готово')}</span>` : ''}
         </button>`;
       })
       .join('');
@@ -164,7 +187,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       <header class="top">
         <div class="brand">Ботобар</div>
         <div class="prog"><span>${servedCount(state)} / 4</span><span class="dots">${dots}</span></div>
-        <a class="how" href="#/how">Как это сделано</a>
+        ${headerHow()}
       </header>
       <div class="col">
         <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
@@ -180,6 +203,11 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const order = getOrder(orderId);
     const p = state.progress[orderId];
     const src = p.solved ? sourceById(order.sourceId) : null;
+    const expanded = storyExpanded.has(orderId);
+    // Desktop ≥1024: full story. Narrower: clamp to 3 lines + «читать дальше».
+    const narrow = window.matchMedia('(max-width: 1023px)').matches;
+    const clampStory = narrow && !expanded;
+    const clamp = clampStory ? ' is-clamped' : '';
 
     const opts = order.options
       .map((opt) => {
@@ -194,26 +222,47 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       })
       .join('');
 
+    const bubbleParts: string[] = [];
+    if (!p.solved && p.lastReply) {
+      bubbleParts.push(
+        `<p class="bubble__reply">${bindRussianTypography(p.lastReply)}</p>`,
+      );
+    }
+    if (!p.solved && p.hintOpened) {
+      bubbleParts.push(
+        `<p class="bubble__hint"><span class="bubble__hint-label">${bindRussianTypography('Подсказка')}</span>${bindRussianTypography(order.hint)}</p>`,
+      );
+    }
+    if (p.solved) {
+      bubbleParts.push(
+        `<p class="bubble__reply">${bindRussianTypography(order.correctExplanation)}</p>`,
+      );
+      bubbleParts.push(
+        `<a class="btn ghost" href="${src!.url}" target="_blank" rel="noopener noreferrer">${bindRussianTypography('Посмотреть в коде ↗')}</a>`,
+      );
+      bubbleParts.push(
+        `<button type="button" class="btn" id="btn-next">${bindRussianTypography(allSolved(state) ? 'К финалу' : 'Следующий заказ')}</button>`,
+      );
+    }
+
     return `
       <header class="top">
         <a class="brand" href="#/">Ботобар</a>
-        <div class="prog"><span>Заказ ${orderId}</span></div>
-        <a class="how" href="#/how">Как это сделано</a>
+        <div class="prog"><span>${bindRussianTypography(`Заказ ${orderId}`)}</span></div>
+        ${headerHow()}
       </header>
       <div class="col">
         <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        ${order.reconstruction ? `<p class="recon-tag">${bindRussianTypography(RECONSTRUCTION_NOTE)}</p>` : ''}
-        <p class="story" id="story">${bindRussianTypography(order.story)}</p>
-        <div class="opts" role="list">${opts}</div>
-        ${p.hintOpened && !p.solved ? `<p class="hint" id="bartender-reply" tabindex="-1">${bindRussianTypography(order.hint)}</p>` : ''}
-        ${p.lastReply && !p.solved ? `<div class="reply" id="bartender-reply" tabindex="-1"><p class="story">${bindRussianTypography(p.lastReply)}</p></div>` : ''}
+        <p class="story${clamp}" id="story">${bindRussianTypography(order.story)}</p>
         ${
-          p.solved
-            ? `<div class="reply yes" id="bartender-reply" tabindex="-1">
-                <p class="story">${bindRussianTypography(order.correctExplanation)}</p>
-                <p class="small"><a href="${src!.url}" target="_blank" rel="noopener noreferrer">${bindRussianTypography('Источник')}</a></p>
-                <button type="button" class="btn" id="btn-next">${bindRussianTypography(allSolved(state) ? 'К финалу' : 'Следующий заказ')}</button>
-              </div>`
+          clampStory
+            ? `<button type="button" class="more-link" id="btn-more">${bindRussianTypography('читать дальше')}</button>`
+            : ''
+        }
+        <div class="opts" role="list">${opts}</div>
+        ${
+          bubbleParts.length
+            ? `<div class="bubble" id="bartender-reply" tabindex="-1">${bubbleParts.join('')}</div>`
             : ''
         }
       </div>`;
@@ -221,6 +270,11 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
 
   function bindOrder(orderId: OrderId, root: HTMLElement): void {
     const order = getOrder(orderId);
+
+    app.querySelector('#btn-more')?.addEventListener('click', () => {
+      storyExpanded.add(orderId);
+      render();
+    });
 
     app.querySelectorAll<HTMLButtonElement>('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -240,7 +294,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         render();
         queueMicrotask(() => {
           const reply = app.querySelector<HTMLElement>('#bartender-reply');
-          reply?.focus();
+          reply?.focus({ preventScroll: true });
           reply?.scrollIntoView({ block: 'nearest' });
         });
       });
@@ -261,8 +315,8 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     return `
       <header class="top">
         <a class="brand" href="#/">Ботобар</a>
-        <div class="prog"><span>${bindRussianTypography(`с первого раза ${score} из 4`)}</span></div>
-        <a class="how" href="#/how">Как это сделано</a>
+        <div class="prog"><span>${bindRussianTypography(`${score} из 4`)}</span></div>
+        ${headerHow()}
       </header>
       <div class="col">
         <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
@@ -281,8 +335,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   }
 
   function bindFinal(root: HTMLElement): void {
-    app.querySelectorAll('[data-go-order]').forEach(() => undefined);
-
     app.querySelector('#btn-bill')?.addEventListener('click', () => {
       applyStageVisual(root, 'bill', {
         playBillClip: true,
@@ -307,7 +359,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         );
       });
       app.querySelector('#btn-efim')?.addEventListener('click', async () => {
-        const text = `Ботобар · с первого раза ${firstTryScore(state)} из 4\n${SITE_URL}`;
+        const text = `Ботобар · ${firstTryScore(state)} из 4\n${SITE_URL}`;
         const copied = await copyTextToClipboard(text);
         if (copied.ok) showStatusToast(toastRoot, 'Текст скопирован');
         window.open('https://t.me/kartuznik', '_blank', 'noopener,noreferrer');
@@ -325,7 +377,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     dock.replaceChildren(el);
   }
 
-  // home order buttons — delegated after each home render
   app.addEventListener('click', (ev) => {
     const t = ev.target;
     if (!(t instanceof Element)) return;

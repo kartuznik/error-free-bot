@@ -3,7 +3,8 @@ export interface ReceiptCaughtIngredient {
   readonly orderTitle: string;
   readonly answerLabel: string;
   readonly firstTry: boolean;
-  readonly caseShort: string;
+  /** Full correct-explanation text — never truncated mid-word. */
+  readonly caseText: string;
   readonly sourceLabel: string;
   readonly sourceUrl: string;
   readonly reconstructionNote?: string;

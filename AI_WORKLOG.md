@@ -71,6 +71,19 @@
 
 SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a–g, `npm run size`, workflow `fetch-depth: 0` + test before build. PNG: сначала posterize в RGBA дал 630px · 250 КБ (>150); заменено на палитру UPNG без уменьшения ширины → 630px · 71 КБ. `npm test` 20/20; size OK (bar 3.64 MiB, first≤536.7 KiB). Пуш `4b58aca`, затем фикс палитры.
 
+### Этап 8. Доделка (e2e / фон / чек / реконструкция)
+
+| Метка | Событие |
+|---|---|
+| Начало | 09.12.2026 13:24:15 MSK |
+| Конец | 09.12.2026 13:27:10 MSK |
+
+- `@playwright/test` + `playwright.config.ts` (webServer сам гасит preview) + `npm run e2e`; правило `.cursor/rules/no-hanging-servers.mdc`.
+- Фон: longhand `background-repeat: no-repeat` + `cover` + `right center` (1280/1440/1920 в e2e).
+- Чек: полный `correctExplanation`, `sources.label` вместо id; guard `assertReceiptCopyClean`.
+- Реконструкция: только заказ 3 (сцена + ровно 1× в чеке); убрана из финала; тест f расширен.
+- `npm test` 21/21; `npm run e2e` 16/16; metrics: scrollH390=844, scrollW320=320, contrast 15.82.
+
 ### Этап 1. Материалы, Pages, пробный PNG-чек
 
 | Метка | Событие |
@@ -110,6 +123,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | 5. Диагностика v3 (бар + Q&A) | 09.12.2026 12:46:47 MSK | 09.12.2026 12:47:06 MSK | ≈1 мин |
 | 6. План v3 | 09.12.2026 12:47:06 MSK | 09.12.2026 12:51:00 MSK | ≈4 мин |
 | 7. Код v3 (сцена/guards/size) | 09.12.2026 12:51:56 MSK | 09.12.2026 13:00:17 MSK | ≈8 мин |
+| 8. Доделка e2e/фон/чек | 09.12.2026 13:24:15 MSK | 09.12.2026 13:27:10 MSK | ≈3 мин |
 
 Токены: недоступно.
 
@@ -136,6 +150,9 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | worklog guard по всем датам в файле | Этапы в тексте не по порядку → ложное падение | Cursor | Guard смотрит таблицу «## Время» + строки `\| Начало \|` |
 | PNG compress через posterize + toBlob | 630px · 250 КБ > 150 КБ | Cursor (preview toast) | Палитра UPNG.encode, ширина та же → 630px · 71 КБ |
 | UPNG в main-бандле | first screen 600.1 КБ | Cursor (`npm run size`) | `import()` + size-check исключает chunk upng/pako |
+| Чек: slice(0,100) + source id | «эт.» и saldo-continue | Ефим | Полный текст + `sources.label`; guard |
+| RECONSTRUCTION_NOTE в финале | Дубль вне заказа 3 | Ефим | Только заказ 3; тест f = 1× в чеке |
+| Долгий `vite preview` в терминале | Сессия зависает | Ефим | Только `npm run e2e` + rule no-hanging-servers |
 
 ---
 

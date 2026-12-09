@@ -16,7 +16,7 @@ function sample(): ReceiptData {
         orderTitle: 'x',
         answerLabel: 'y',
         firstTry: true,
-        caseShort: 'z',
+        caseText: 'z',
         sourceLabel: 's',
         sourceUrl: 'https://example.com',
         reconstructionNote: RECONSTRUCTION_NOTE,

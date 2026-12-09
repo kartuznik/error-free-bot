@@ -3,6 +3,8 @@ import { SCENARIO } from '../data/scenario';
 
 export interface SourceEntry {
   readonly id: string;
+  /** Human-readable label for UI/receipt (never show raw id). */
+  readonly label: string;
   readonly url: string;
   readonly fact: string;
   readonly numbers: readonly string[];

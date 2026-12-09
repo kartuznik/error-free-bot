@@ -1,0 +1,6 @@
+---
+description: Never leave long-lived preview/dev servers running; use npm run e2e only
+alwaysApply: true
+---
+
+Никогда не запускай npm run dev / npm run preview / любой долгоживущий сервер в терминале. Сайт проверяется только командой npm run e2e, которая сама поднимает и гасит сервер. Любую команду, которая может не завершиться, запускай с таймаутом. Не жди терминал больше 3 минут: прерви и сообщи.

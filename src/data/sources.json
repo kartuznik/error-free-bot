@@ -1,24 +1,28 @@
 [
   {
     "id": "saldo-continue",
+    "label": "saldo-ai-chat-test · ИИ-лог",
     "url": "https://github.com/kartuznik/saldo-ai-chat-test/blob/main/README.md#%D0%B8%D0%B8-%D0%BB%D0%BE%D0%B3",
     "fact": "После Стоп кнопка Продолжить дублировала вопрос; исправлено допиской в оборванное сообщение; ночной чек-лист 8 из 8 PASS",
     "numbers": ["8"]
   },
   {
     "id": "saldo-model-404",
+    "label": "saldo-ai-chat-test · модель 404→200",
     "url": "https://github.com/kartuznik/saldo-ai-chat-test/blob/main/README.md#%D0%B8%D0%B8-%D0%BB%D0%BE%D0%B3",
     "fact": "Несуществующая модель из docs дала 404; замена проверена живым запросом → 200",
     "numbers": ["404", "200"]
   },
   {
     "id": "watchdog-freshness",
+    "label": "watchdog_bot · grounded generation",
     "url": "https://github.com/kartuznik/watchdog_bot/blob/main/README.md#grounded-generation",
     "fact": "Реконструкция: окно свежести по умолчанию 2 дня; grounded generation",
     "numbers": ["2"]
   },
   {
     "id": "poket-telegram",
+    "label": "poket_game · Telegram @kartuznik",
     "url": "https://github.com/kartuznik/poket_game/commit/97242fd",
     "fact": "Кнопка вела на ник Threads вместо @kartuznik; тест закрепляет оба адреса; QA 52 замечания",
     "numbers": ["52"]

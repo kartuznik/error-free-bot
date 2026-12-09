@@ -38,7 +38,11 @@ body.paper-noise {
 .stage__bg {
   position: absolute;
   inset: 0;
-  background: var(--bgd) center / cover no-repeat;
+  background-color: var(--wood);
+  background-image: var(--bgd);
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: cover;
 }
 
 .stage__bg::after {
@@ -330,7 +334,11 @@ summary:focus-visible,
   }
 
   .stage__bg {
-    background: var(--bgm) center top / cover no-repeat;
+    background-color: var(--wood);
+    background-image: var(--bgm);
+    background-repeat: no-repeat;
+    background-position: center top;
+    background-size: cover;
   }
 
   .stage__bg::after {

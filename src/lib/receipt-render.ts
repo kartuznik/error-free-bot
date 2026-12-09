@@ -2,7 +2,7 @@ import { domToPng } from 'modern-screenshot';
 import { moscowDateTimeLabel, receiptFilename } from './moscow-time';
 import type { ReceiptData } from './receipt-types';
 import { RECONSTRUCTION_NOTE } from './receipt-types';
-import { receiptScoreLine } from './receipt-text';
+import { formatCaughtLine, receiptScoreLine } from './receipt-text';
 import { bindRussianTypography } from './typography';
 
 /** Switch renderer with one constant. Fallback is Canvas 2D. */
@@ -58,15 +58,7 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
   spoiled.innerHTML = `<h3>${bindRussianTypography('Поймано')}</h3>`;
   for (const item of data.caught) {
     const p = document.createElement('p');
-    const tryLabel = item.firstTry ? 'с первого раза' : 'не с первого раза';
-    const note = item.reconstructionNote
-      ? ` — ${item.reconstructionNote}`
-      : item.orderId === 3
-        ? ` — ${RECONSTRUCTION_NOTE}`
-        : '';
-    p.textContent = bindRussianTypography(
-      `${item.orderId}. ${item.answerLabel} (${tryLabel}). ${item.caseShort}. ${item.sourceLabel}${note}`,
-    );
+    p.textContent = bindRussianTypography(formatCaughtLine(item));
     spoiled.append(p);
   }
 

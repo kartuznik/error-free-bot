@@ -72,8 +72,8 @@ function buildReceiptData(state: SessionState): ReceiptData {
       orderTitle: order.title,
       answerLabel: correct.label,
       firstTry: p.firstTry,
-      caseShort: order.correctExplanation.slice(0, 100),
-      sourceLabel: src.id,
+      caseText: order.correctExplanation,
+      sourceLabel: src.label,
       sourceUrl: src.url,
       reconstructionNote: order.reconstruction ? RECONSTRUCTION_NOTE : undefined,
     };
@@ -202,7 +202,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       </header>
       <div class="col">
         <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
-        ${order.reconstruction ? `<p class="recon-tag">${bindRussianTypography('пометка: реконструкция')}</p>` : ''}
+        ${order.reconstruction ? `<p class="recon-tag">${bindRussianTypography(RECONSTRUCTION_NOTE)}</p>` : ''}
         <p class="story" id="story">${bindRussianTypography(order.story)}</p>
         <div class="opts" role="list">${opts}</div>
         ${p.hintOpened && !p.solved ? `<p class="hint" id="bartender-reply" tabindex="-1">${bindRussianTypography(order.hint)}</p>` : ''}
@@ -267,7 +267,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       <div class="col">
         <p class="who">${bindRussianTypography('Бармен · Ефим')}</p>
         <p class="story">${bindRussianTypography(SCENARIO.finalLine)}</p>
-        <p class="recon-tag">${bindRussianTypography(RECONSTRUCTION_NOTE)}</p>
         ${
           state.billPlayed
             ? `<div class="receipt-dock" id="live-receipt"></div>

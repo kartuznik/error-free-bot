@@ -33,10 +33,14 @@ const barFiles = walk(join(DIST, 'bar'));
 const barBytes = sum(barFiles);
 
 const deferred = /\.(webm|mp4)$/i;
+// Receipt palette encoder (upng/pako) is dynamic-imported on PNG save — not first paint.
+const deferredChunk = /upng|pako/i;
 const appFiles = walk(DIST, (p, name) => {
   const norm = p.replace(/\\/g, '/');
   if (norm.includes('/bar/')) return false;
-  return !deferred.test(name);
+  if (deferred.test(name)) return false;
+  if (deferredChunk.test(name)) return false;
+  return true;
 });
 const appBytes = sum(appFiles);
 

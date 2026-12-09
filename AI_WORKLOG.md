@@ -135,6 +135,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | size-check считал все jpg бара | First screen >600 КБ | Cursor (`npm run size`) | Считаем один viewport: story desktop+poster или mobile |
 | worklog guard по всем датам в файле | Этапы в тексте не по порядку → ложное падение | Cursor | Guard смотрит таблицу «## Время» + строки `\| Начало \|` |
 | PNG compress через posterize + toBlob | 630px · 250 КБ > 150 КБ | Cursor (preview toast) | Палитра UPNG.encode, ширина та же → 630px · 71 КБ |
+| UPNG в main-бандле | first screen 600.1 КБ | Cursor (`npm run size`) | `import()` + size-check исключает chunk upng/pako |
 
 ---
 

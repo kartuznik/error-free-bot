@@ -1,5 +1,4 @@
 import { domToPng } from 'modern-screenshot';
-import UPNG from 'upng-js';
 import { moscowDateTimeLabel, receiptFilename } from './moscow-time';
 import type { ReceiptData } from './receipt-types';
 import { RECONSTRUCTION_NOTE } from './receipt-types';
@@ -124,6 +123,8 @@ export async function compressPngBlob(
   blob: Blob,
   colors = 128,
 ): Promise<{ blob: Blob; widthPx: number }> {
+  // Lazy: UPNG+pako only when saving PNG — not on first screen.
+  const UPNG = (await import('upng-js')).default;
   const url = URL.createObjectURL(blob);
   try {
     const img = await loadImage(url);

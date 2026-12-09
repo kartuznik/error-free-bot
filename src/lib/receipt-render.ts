@@ -1,4 +1,5 @@
 import { domToPng } from 'modern-screenshot';
+import UPNG from 'upng-js';
 import { moscowDateTimeLabel, receiptFilename } from './moscow-time';
 import type { ReceiptData } from './receipt-types';
 import { RECONSTRUCTION_NOTE } from './receipt-types';
@@ -9,7 +10,7 @@ import { bindRussianTypography } from './typography';
 export type ReceiptRendererKind = 'modern-screenshot' | 'canvas';
 export const RECEIPT_RENDERER: ReceiptRendererKind = 'modern-screenshot';
 
-/** Keep pixel width; compress via posterize (palette-like), not by shrinking layout. */
+/** Keep pixel width; compress via palette quantization (UPNG), not by shrinking layout. */
 export const RECEIPT_RENDER_SCALE = 1.5;
 export const RECEIPT_MAX_BYTES = 150 * 1024;
 
@@ -103,7 +104,7 @@ async function waitForFonts(): Promise<void> {
   }
 }
 
-/** Posterize RGB channels to shrink PNG without changing CSS layout width. */
+/** Keep for unit tests / fallback pre-pass; real size win is palette encode below. */
 export function posterizeImageData(image: ImageData, bits = 4): void {
   const shift = 8 - bits;
   const mask = 0xff << shift;
@@ -115,21 +116,44 @@ export function posterizeImageData(image: ImageData, bits = 4): void {
   }
 }
 
-export async function compressPngBlob(blob: Blob, bits = 4): Promise<{ blob: Blob; widthPx: number }> {
+/**
+ * Compress PNG without shrinking pixel width: quantize to a palette via UPNG.
+ * Tries fewer colors until ≤ RECEIPT_MAX_BYTES (floor 32).
+ */
+export async function compressPngBlob(
+  blob: Blob,
+  colors = 128,
+): Promise<{ blob: Blob; widthPx: number }> {
   const url = URL.createObjectURL(blob);
   try {
     const img = await loadImage(url);
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth || img.width;
     canvas.height = img.naturalHeight || img.height;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('Canvas 2D unavailable');
     ctx.drawImage(img, 0, 0);
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    posterizeImageData(image, bits);
-    ctx.putImageData(image, 0, 0);
-    const out = await canvasToBlob(canvas);
-    return { blob: out, widthPx: canvas.width };
+    const rgba = image.data.buffer.slice(
+      image.data.byteOffset,
+      image.data.byteOffset + image.data.byteLength,
+    );
+
+    let cnum = colors;
+    let encoded = UPNG.encode([rgba], canvas.width, canvas.height, cnum);
+    while (encoded.byteLength > RECEIPT_MAX_BYTES && cnum > 32) {
+      cnum = Math.max(32, Math.floor(cnum / 2));
+      encoded = UPNG.encode([rgba], canvas.width, canvas.height, cnum);
+    }
+    if (encoded.byteLength > RECEIPT_MAX_BYTES) {
+      throw new Error(
+        `Receipt PNG ${encoded.byteLength} bytes exceeds ${RECEIPT_MAX_BYTES} after palette (${cnum} colors, ${canvas.width}px)`,
+      );
+    }
+    return {
+      blob: new Blob([encoded], { type: 'image/png' }),
+      widthPx: canvas.width,
+    };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -235,7 +259,7 @@ export async function renderWithCanvas(data: ReceiptData): Promise<Blob> {
   ctx.restore();
 
   const raw = await canvasToBlob(canvas);
-  const compressed = await compressPngBlob(raw, 4);
+  const compressed = await compressPngBlob(raw);
   return compressed.blob;
 }
 
@@ -282,7 +306,7 @@ export async function renderReceiptPng(
       raw = await renderWithModernScreenshot(el);
     } else {
       raw = await renderWithCanvas(data);
-      const compressedEarly = await compressPngBlob(raw, 4);
+      const compressedEarly = await compressPngBlob(raw);
       return {
         blob: compressedEarly.blob,
         filename: receiptFilename(data.createdAtMs),
@@ -297,12 +321,7 @@ export async function renderReceiptPng(
     renderer = 'canvas';
   }
 
-  let bits = 4;
-  let compressed = await compressPngBlob(raw, bits);
-  while (compressed.blob.size > RECEIPT_MAX_BYTES && bits > 2) {
-    bits -= 1;
-    compressed = await compressPngBlob(raw, bits);
-  }
+  const compressed = await compressPngBlob(raw);
 
   return {
     blob: compressed.blob,

@@ -21,6 +21,7 @@
     "vitest": "^3.0.7"
   },
   "dependencies": {
-    "modern-screenshot": "^4.7.0"
+    "modern-screenshot": "^4.7.0",
+    "upng-js": "^2.1.0"
   }
 }

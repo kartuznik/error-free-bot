@@ -67,9 +67,9 @@
 | Метка | Событие |
 |---|---|
 | Начало | 09.12.2026 12:51:56 MSK |
-| Конец | 09.12.2026 12:56:34 MSK |
+| Конец | 09.12.2026 13:00:17 MSK |
 
-SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a–g, `npm run size`, workflow `fetch-depth: 0` + test before build. PNG: сжатие posterize (не уменьшение layout), лимит 150 КБ в коде. `npm test` 20/20; size OK (bar 3.64 MiB, first≤536.7 KiB).
+SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a–g, `npm run size`, workflow `fetch-depth: 0` + test before build. PNG: сначала posterize в RGBA дал 630px · 250 КБ (>150); заменено на палитру UPNG без уменьшения ширины → 630px · 71 КБ. `npm test` 20/20; size OK (bar 3.64 MiB, first≤536.7 KiB). Пуш `4b58aca`, затем фикс палитры.
 
 ### Этап 1. Материалы, Pages, пробный PNG-чек
 
@@ -109,7 +109,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | 2–4. Логика и экраны | 08.12.2026 22:28:40 MSK | 08.12.2026 22:31:20 MSK | ≈3 мин |
 | 5. Диагностика v3 (бар + Q&A) | 09.12.2026 12:46:47 MSK | 09.12.2026 12:47:06 MSK | ≈1 мин |
 | 6. План v3 | 09.12.2026 12:47:06 MSK | 09.12.2026 12:51:00 MSK | ≈4 мин |
-| 7. Код v3 (сцена/guards/size) | 09.12.2026 12:51:56 MSK | 09.12.2026 12:56:34 MSK | ≈5 мин |
+| 7. Код v3 (сцена/guards/size) | 09.12.2026 12:51:56 MSK | 09.12.2026 13:00:17 MSK | ≈8 мин |
 
 Токены: недоступно.
 
@@ -134,6 +134,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | Абсолютные `/fonts/` в CSS | Ломают GitHub Pages base | Cursor (диагностика base) | Пути `/error-free-bot/fonts/…` |
 | size-check считал все jpg бара | First screen >600 КБ | Cursor (`npm run size`) | Считаем один viewport: story desktop+poster или mobile |
 | worklog guard по всем датам в файле | Этапы в тексте не по порядку → ложное падение | Cursor | Guard смотрит таблицу «## Время» + строки `\| Начало \|` |
+| PNG compress через posterize + toBlob | 630px · 250 КБ > 150 КБ | Cursor (preview toast) | Палитра UPNG.encode, ширина та же → 630px · 71 КБ |
 
 ---
 
@@ -145,7 +146,7 @@ SCENARIO → `src/data/scenario.ts`, `sources.json`, quiz, bar-stage, guards a�
 | Unit | `npm test` | vitest + `tests/receipt-canvas-phrases.test.ts` |
 | Build | `npm run build` | `dist/` |
 | Preview | `npx vite preview` | страница отвечает |
-| PNG primary | modern-screenshot на стенде | `renderer=modern-screenshot`, 268 110 байт (~262 КБ), scale 1.5; кириллица и штамп «ПРИНЯТО» в DOM-чеке; подтверждено 08.12.2026 22:28 MSK |
+| PNG primary | modern-screenshot + UPNG palette | `renderer=modern-screenshot`, 630px · 71 КБ (≤150), scale 1.5; кириллица и штамп «ПРИНЯТО»; замер preview 09.12.2026 13:00 MSK |
 | PNG fallback | Canvas 2D | 152 054 байт; unit на фразы «Бармен: скрипт» + реконструкция заказа 3 |
 | Гигиена | `tools/hygiene_scan.py` из standards (клон main; коммит 7d66569 в shallow clone недоступен как ref) | `hygiene: новых 0, известных (baseline) 0, пропавших обязательных 0` |
 | Preview | `npx vite preview` → http://127.0.0.1:4173/error-free-bot/ | страница отвечает; старт и `#/orders` открываются |

@@ -7,9 +7,18 @@
  */
 export type Scene = 'street' | 'bar';
 
+/** One revealed subtitle word: a short mumbled syllable (see `speak`). */
+export interface SpeakParams {
+  readonly word: string;
+  readonly index: number;
+  readonly count: number;
+  readonly ending: '?' | '.' | '!' | '';
+}
+
 export interface Engine {
   setScene(scene: Scene, animate: boolean): void;
   clink(): void;
+  speak(info: SpeakParams): void;
   setMuted(muted: boolean): void;
 }
 
@@ -55,6 +64,41 @@ function loopSource(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSourceNo
   src.loopStart = 0;
   src.loopEnd = buffer.duration;
   return src;
+}
+
+/** Vowel → (F1, F2) in Hz: a rough «vowel colour» for the mumble. */
+const FORMANTS: Record<string, [number, number]> = {
+  а: [800, 1250],
+  я: [750, 1500],
+  о: [500, 900],
+  ё: [500, 1100],
+  у: [330, 800],
+  ю: [360, 1400],
+  э: [550, 1800],
+  е: [520, 1700],
+  и: [300, 2200],
+  ы: [320, 1500],
+};
+const DEFAULT_FORMANT: [number, number] = [560, 1400];
+export const SPEAK_GAIN = 0.06;
+export const SPEAK_BASE_HZ = 118;
+
+function hashWord(word: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < word.length; i += 1) {
+    h ^= word.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 1000;
+}
+
+/** Pitch multiplier along the phrase: «?» climbs at the end, «.» sinks, «!» peaks in the middle. */
+export function melody(ending: SpeakParams['ending'], index: number, count: number): number {
+  const p = count <= 1 ? 1 : index / (count - 1);
+  if (ending === '?') return 1 + 0.55 * Math.max(0, (p - 0.5) / 0.5) ** 1.4;
+  if (ending === '.') return 1.06 - 0.3 * p ** 1.6;
+  if (ending === '!') return 1 + 0.25 * Math.sin(Math.PI * p);
+  return 1;
 }
 
 function ramp(param: AudioParam, to: number, now: number, seconds: number): void {
@@ -158,6 +202,35 @@ export async function createEngine(ctx: AudioContext, initial: Scene): Promise<E
     },
     clink() {
       if (!muted) randomClink(0.6);
+    },
+    speak(info) {
+      if (muted || scene !== 'bar' || ctx.state !== 'running') return;
+      const vowel = [...info.word.toLowerCase()].find((c) => c in FORMANTS);
+      const [f1, f2] = (vowel ? FORMANTS[vowel] : undefined) ?? DEFAULT_FORMANT;
+      const now = ctx.currentTime;
+      const hz =
+        (SPEAK_BASE_HZ + (hashWord(info.word) % 50)) * melody(info.ending, info.index, info.count);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(hz, now);
+      const a = ctx.createBiquadFilter();
+      a.type = 'bandpass';
+      a.frequency.value = f1;
+      a.Q.value = 4;
+      const b = ctx.createBiquadFilter();
+      b.type = 'bandpass';
+      b.frequency.value = f2;
+      b.Q.value = 5;
+      const g = ctx.createGain();
+      const len = 0.06;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(SPEAK_GAIN, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + len);
+      osc.connect(a).connect(g);
+      osc.connect(b).connect(g);
+      g.connect(master);
+      osc.start(now);
+      osc.stop(now + len + 0.02);
     },
     setMuted(next) {
       muted = next;

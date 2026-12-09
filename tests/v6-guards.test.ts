@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSession } from '../src/lib/quiz';
 import { loadSession, resetSession, saveSession, STORAGE_KEY, type KeyValueStorage } from '../src/lib/storage';
-import { grainOffset } from '../src/lib/wood-grain';
 
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -82,56 +81,5 @@ describe('v6 · idle loop and assets', () => {
     const size = read('scripts/size-check.mjs');
     expect(size).toMatch(/BAR_MAX = 4\.5 \* 1024 \* 1024/);
     expect(size).toMatch(/600/);
-  });
-});
-
-describe('v6 · subtitles', () => {
-  it('auto-advance uses 55 ms per character, 2.2 s minimum, with pause on hover/focus', () => {
-    const src = read('src/components/subtitle.ts');
-    expect(src).toMatch(/READ_MS_PER_CHAR = 55/);
-    expect(src).toMatch(/READ_MIN_MS = 2200/);
-    expect(src).toContain("'pointerenter'");
-    expect(src).toContain("'focusin'");
-    expect(src).toContain('Дальше ›');
-  });
-
-  it('the ▸ arrow is gone', () => {
-    for (const f of ['src/components/subtitle.ts', 'src/styles/bar.css', 'src/screens/app.ts']) {
-      expect(read(f), f).not.toMatch(/▸|sub__next/);
-    }
-  });
-});
-
-describe('v6 · wooden plaques', () => {
-  const css = read('src/styles/bar.css');
-  const block = css.slice(css.indexOf('/* ---- wooden plaques'), css.indexOf('/* ---- receipt card'));
-
-  it('matte oiled oak: no gloss gradient, no light highlight, no jumping', () => {
-    expect(block.length).toBeGreaterThan(500);
-    expect(block).not.toMatch(/linear-gradient|radial-gradient/);
-    expect(block).not.toMatch(/translate/);
-    expect(block).not.toMatch(/inset 0 1px 0 rgba\(255/);
-    expect(block).toMatch(/border-radius: 4px/);
-    expect(block).toMatch(/background-blend-mode: screen/);
-    expect(block).toMatch(/background-size: 512px 512px/);
-    expect(block).toMatch(/brightness\(1\.06\)/);
-  });
-
-  it('Literata 600, dark brown letters with a thin light rim', () => {
-    expect(block).toMatch(/font: 600 16px\/1\.25 'Literata'/);
-    expect(block).toMatch(/--burn: #1d0e04/);
-    expect(block).toMatch(/text-shadow: 0 1px 0 rgba\(236, 200, 150/);
-  });
-
-  it('every plaque gets a different crop of the texture', () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 400; i += 1) {
-      const { x, y } = grainOffset(i);
-      expect(x).toBeLessThanOrEqual(0);
-      expect(x).toBeGreaterThanOrEqual(-190);
-      expect(y).toBeGreaterThanOrEqual(-440);
-      seen.add(`${x},${y}`);
-    }
-    expect(seen.size).toBe(400);
   });
 });

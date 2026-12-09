@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { SCENARIO, correctOption } from '../src/data/scenario';
 import {
   audioProbeInit,
+  contrastRatio,
   enterBar,
   finishSubtitles,
   parseRgb,
@@ -71,7 +72,7 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
     }
   });
 
-  test('subtitle: Literata ≥20px (24 desktop, 20 mobile), centered in lower third, brass label', async ({
+  test('subtitle: Literata ≥19px (24 desktop, 20 mobile, 19 up to 360 px), centered in lower third, brass label', async ({
     page,
   }) => {
     const report: Record<string, unknown> = {};
@@ -116,7 +117,7 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
       expect(m.fontFamily).toContain('Literata');
       expect(m.hasLiterata).toBe(true);
       const mobile = vp.width <= 600;
-      expect(m.fontSize).toBe(mobile ? 20 : 24);
+      expect(m.fontSize).toBe(mobile ? (vp.width <= 360 ? 19 : 20) : 24);
       expect(m.labelSize).toBeGreaterThanOrEqual(14);
       expect(m.labelTransform).toBe('uppercase');
       expect(m.labelSpacingEm).toBeCloseTo(0.2, 2);
@@ -135,7 +136,7 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
     writeFileSync(join(OUT, 'subtitle-metrics.json'), JSON.stringify(report, null, 2));
   });
 
-  test('every subtitle ≤3 lines; chunk counts per order and viewport', async ({ page }) => {
+  test('every story and answer text is one whole phrase (≤3 lines on desktop, ≤7 on a phone)', async ({ page }) => {
     const rows: Record<string, unknown>[] = [];
     for (const vp of [
       { width: 1280, height: 800 },
@@ -166,8 +167,8 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
             if (i < count - 1) await page.keyboard.press('Space'); // next
           }
           rows.push({ vp: `${vp.width}x${vp.height}`, order: orderId, mode, chunks: count, maxLines });
-          expect(maxLines, `${vp.width} order ${orderId} ${mode}`).toBeLessThanOrEqual(3);
-          if (vp.width >= 1024) expect(count).toBeLessThanOrEqual(3);
+          expect(maxLines, `${vp.width} order ${orderId} ${mode}`).toBeLessThanOrEqual(vp.width >= 1024 ? 3 : 7);
+          expect(count, `${vp.width} order ${orderId} ${mode}: whole text in one phrase`).toBe(1);
         }
       }
     }
@@ -176,11 +177,12 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
     console.log('SUBTITLE_CHUNKS', JSON.stringify(rows));
   });
 
-  test('next on click, Space and →; options only after the last subtitle; word-by-word', async ({
+  test('next on tap, Space and →; options only after the last phrase; word-by-word', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedOrder(page, 1, 'story');
+    // after a wrong answer the bartender says the reply and then the hint: two phrases
+    await page.setViewportSize({ width: 320, height: 640 });
+    const hash = await seedStage(page, 'hint');
     await visitBar(page, hash);
     await page.waitForSelector('[data-sub][data-sub-ready]');
     const count = Number(
@@ -188,7 +190,7 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
     );
     expect(count).toBeGreaterThanOrEqual(2);
 
-    // word by word: right after the first chunk starts, not every word is visible yet
+    // word by word: right after the first phrase starts, not every word is visible yet
     const early = await page.evaluate(() => {
       const ws = Array.from(document.querySelectorAll('.sub:not(.sub--probe) .w'));
       return { on: ws.filter((w) => w.classList.contains('on')).length, total: ws.length };
@@ -202,15 +204,15 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
     const idx = () =>
       page.evaluate(() => Number(document.querySelector<HTMLElement>('[data-sub]')!.dataset.subIndex));
     expect(await idx()).toBe(1);
-    await page.keyboard.press('Space'); // finishes reveal
-    await page.keyboard.press('Space'); // next
+    // Space: first finishes the reveal, then goes to the next phrase (one or two presses)
+    for (let i = 0; i < 2 && (await idx()) === 1; i += 1) await page.keyboard.press('Space');
     expect(await idx()).toBe(2);
     if (count > 2) {
-      await page.keyboard.press('Space');
-      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight'); // finishes the reveal or goes on
+      if ((await idx()) === 2) await page.keyboard.press('ArrowRight');
       expect(await idx()).toBe(3);
     }
-    // click on the subtitle also advances (when reveal is finished)
+    // a tap on the text of a finished phrase also goes on
     await finishSubtitles(page);
     await expect(page.locator('[data-opt]').first()).toBeVisible();
     await expect(page.locator('[data-opt]')).toHaveCount(4);
@@ -260,170 +262,48 @@ test.describe('v5 · 1 субтитры вместо облака', () => {
   });
 });
 
-test.describe('v5 · 2 таблички', () => {
-  test('oiled oak, not plastic: matte, Literata burned letters, rim, hover warms, press sinks, nothing jumps', async ({
+test.describe('v7 · варианты ответа и кнопки: строки бар-меню', () => {
+  test('options are numbered menu lines, not wood plaques; hover draws a line and nothing jumps', async ({
     page,
   }) => {
     await open(page, 'story');
     const info = await page.evaluate(() => {
-      const el = document.querySelector('[data-opt]') as HTMLElement;
+      const el = document.querySelector<HTMLElement>('[data-opt]')!;
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       return {
-        fontFamily: cs.fontFamily,
-        fontSize: parseFloat(cs.fontSize),
-        fontWeight: cs.fontWeight,
-        color: cs.color,
-        textShadow: cs.textShadow,
+        font: cs.fontFamily,
+        size: parseFloat(cs.fontSize),
         image: cs.backgroundImage,
-        blend: cs.backgroundBlendMode,
+        bgSize: cs.backgroundSize,
         radius: parseFloat(cs.borderTopLeftRadius),
-        border: cs.borderTopColor,
-        boxShadow: cs.boxShadow,
-        height: r.height,
-        cyr600: Array.from(document.fonts).some(
-          (f) => f.family.includes('Literata') && f.weight === '600' && f.status === 'loaded' && /U\+0?400/i.test(f.unicodeRange),
-        ),
+        marker: getComputedStyle(el, '::before').content,
+        h: r.height,
+        color: cs.color,
       };
     });
-    expect(info.fontFamily).toContain('Literata');
-    expect(info.fontSize).toBe(16);
-    expect(info.fontWeight).toBe('600');
-    expect(info.cyr600, 'Literata 600 (cyrillic) loaded').toBe(true);
-    expect(info.image).toContain('wood.jpg');
-    expect(info.image, 'no gloss gradient').not.toContain('gradient');
-    expect(info.blend).toBe('screen');
-    expect(info.radius).toBeGreaterThanOrEqual(3);
-    expect(info.radius).toBeLessThanOrEqual(4);
-    expect(info.height).toBeGreaterThanOrEqual(44);
+    expect(info.font).toContain('Literata');
+    expect(info.size).toBeGreaterThanOrEqual(18);
+    expect(info.image).not.toContain('wood');
+    expect(info.radius).toBeLessThanOrEqual(2);
+    expect(info.marker).toContain('upper-roman');
+    expect(info.h).toBeGreaterThanOrEqual(44);
+    expect(info.bgSize).toContain('0%');
 
-    // letters: dark brown, never white
-    const [r, g, b] = parseRgb(info.color);
-    expect(r).toBeLessThan(60);
-    expect(g).toBeLessThan(40);
-    expect(b).toBeLessThan(25);
-    expect(r).toBeGreaterThanOrEqual(g);
-    expect(g).toBeGreaterThanOrEqual(b);
-    // a thin light rim under the letters: offset 0 / 1px / blur 0, light warm colour
-    expect(info.textShadow).toMatch(/0px 1px 0px/);
-    const [sr, sg, sb] = parseRgb(info.textShadow);
-    expect(sr).toBeGreaterThan(200);
-    expect(sg).toBeGreaterThan(160);
-    expect(sb).toBeGreaterThan(110);
-    // dark edge, inner shadow, no light inner highlight: every inset shadow is dark
-    expect(Math.max(...parseRgb(info.border)), 'dark edge').toBeLessThan(45);
-    expect(info.boxShadow).toContain('inset');
-    const shadows = Array.from(info.boxShadow.matchAll(/rgba?\((\d+), (\d+), (\d+)[^)]*\)([^r]*)/g));
-    const insets = shadows.filter((m) => m[4]!.includes('inset'));
-    expect(insets.length, 'inner shadow present').toBeGreaterThanOrEqual(1);
-    for (const m of insets) {
-      expect(Math.max(Number(m[1]), Number(m[2]), Number(m[3])), 'inner shadows are dark: no light highlight').toBeLessThan(60);
-    }
-    const opt = page.locator('[data-opt]').first();
-    const probe = () =>
-      opt.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        return { filter: cs.filter, ty: new DOMMatrix(cs.transform).m42, shadow: cs.boxShadow };
-      });
-    const rest = await probe();
+    const opt = page.locator('[data-opt]').nth(1);
+    const before = await opt.boundingBox();
     await opt.hover();
-    await page.waitForTimeout(260);
-    const hov = await probe();
-    expect(hov.filter).toContain('brightness(1.06)');
-    expect(hov.ty, 'hover does not move the plaque').toBe(0);
-    await page.mouse.down();
-    await page.waitForTimeout(260);
-    const pressed = await probe();
-    expect(pressed.ty, 'press does not move the plaque either').toBe(0);
-    expect(pressed.shadow).not.toBe(rest.shadow);
-    const inset3 = /rgba\(20, 8, 0, 0\.6\) 0px 3px 8px 0px inset/;
-    expect(pressed.shadow, 'pressed: deeper inner shadow').toMatch(inset3);
-    await page.mouse.move(0, 0);
-    await page.mouse.up();
-
-    // wrong choice: darkened and sunk, still no movement
-    const order = SCENARIO.orders[0]!;
-    const wrong = order.options.find((o) => !o.correct)!;
-    await page.locator(`[data-opt="${wrong.id}"]`).click();
-    await finishSubtitles(page);
-    const sunk = await page.locator(`[data-opt="${wrong.id}"]`).evaluate((el) => {
-      const cs = getComputedStyle(el);
-      return { filter: cs.filter, ty: new DOMMatrix(cs.transform).m42, shadow: cs.boxShadow };
-    });
-    expect(sunk.filter).toContain('brightness(0.62)');
-    expect(sunk.ty).toBe(0);
-    expect(sunk.shadow).toContain('inset');
-
-    // right choice: brass glow
-    await page.locator(`[data-opt="${correctOption(order).id}"]`).click();
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    const glow = await page
-      .locator(`[data-opt="${correctOption(order).id}"]`)
-      .evaluate((el) => getComputedStyle(el).boxShadow);
-    expect(glow).toMatch(/rgba\(224, 185, 108, 0\.6\)/);
+    await page.waitForTimeout(350);
+    const after = await opt.boundingBox();
+    expect(after).toEqual(before);
+    const hovered = await opt.evaluate((el) => getComputedStyle(el).backgroundSize);
+    expect(hovered).toContain('100%');
+    // letters keep a high contrast on the dark bar
+    const ratio = contrastRatio(info.color, 'rgb(8, 5, 3)');
+    expect(ratio).toBeGreaterThanOrEqual(7);
   });
 
-  test('every plaque shows its own piece of the wood texture', async ({ page }) => {
-    for (const stage of ['entrance', 'story', 'yes', 'bill'] as StageName[]) {
-      await open(page, stage);
-      const offsets = await page.evaluate(() =>
-        Array.from(document.querySelectorAll<HTMLElement>('.plaque'))
-          .filter((el) => !el.hidden)
-          .map((el) => getComputedStyle(el).backgroundPosition),
-      );
-      expect(offsets.length, stage).toBeGreaterThanOrEqual(2);
-      expect(new Set(offsets).size, `${stage}: ${offsets.join(' | ')}`).toBe(offsets.length);
-      expect(offsets.every((o) => o !== '0px 0px'), stage).toBe(true);
-    }
-  });
-
-  test('letters on the oak keep ≥4.5:1 contrast (texture sampled, 1st percentile)', async ({
-    page,
-  }) => {
-    await open(page, 'story');
-    const res = await page.evaluate(async () => {
-      const el = document.querySelector('[data-opt]') as HTMLElement;
-      const cs = getComputedStyle(el);
-      const rgb = (s: string) => (s.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number) as [number, number, number];
-      const base = rgb(cs.backgroundColor);
-      const letters = rgb(cs.color);
-      const url = cs.backgroundImage.match(/url\("?([^")]+)"?\)/)![1]!;
-      const blob = await (await fetch(url)).blob();
-      const bmp = await createImageBitmap(blob);
-      const c = document.createElement('canvas');
-      c.width = bmp.width;
-      c.height = bmp.height;
-      const ctx = c.getContext('2d')!;
-      ctx.drawImage(bmp, 0, 0);
-      const d = ctx.getImageData(0, 0, c.width, c.height).data;
-      const lin = (v: number) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      };
-      const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-      const screen = (a: number, b: number) => 255 - ((255 - a) * (255 - b)) / 255;
-      const ls: number[] = [];
-      for (let i = 0; i < d.length; i += 16) {
-        ls.push(lum(screen(base[0], d[i]!), screen(base[1], d[i + 1]!), screen(base[2], d[i + 2]!)));
-      }
-      ls.sort((x, y) => x - y);
-      const p1 = ls[Math.floor(ls.length * 0.01)]!;
-      const p50 = ls[Math.floor(ls.length * 0.5)]!;
-      const Ll = lum(...letters);
-      return {
-        blend: cs.backgroundBlendMode,
-        p1: (p1 + 0.05) / (Ll + 0.05),
-        p50: (p50 + 0.05) / (Ll + 0.05),
-        base,
-        letters,
-      };
-    });
-    writeFileSync(join(OUT, 'plaque-contrast.json'), JSON.stringify(res, null, 2));
-    expect(res.blend).toBe('screen');
-    expect(res.p1).toBeGreaterThanOrEqual(4.5);
-    expect(res.p50).toBeGreaterThanOrEqual(4.5);
-  });
-  test('every plaque is at least 44px and uses the same wood style', async ({ page }) => {
+  test('every option and button is at least 44px, not covered, the same dark brass style', async ({ page }) => {
     for (const vp of [
       { width: 1280, height: 800 },
       { width: 390, height: 844 },
@@ -431,22 +311,23 @@ test.describe('v5 · 2 таблички', () => {
     ]) {
       for (const stage of ['entrance', 'story', 'yes', 'bill'] as StageName[]) {
         await open(page, stage, vp);
-        const small = await page.evaluate(() =>
+        const bad = await page.evaluate(() =>
           Array.from(document.querySelectorAll<HTMLElement>('.plaque'))
             .filter((el) => getComputedStyle(el).visibility !== 'hidden' && !el.hidden)
             .map((el) => {
               const r = el.getBoundingClientRect();
+              const cs = getComputedStyle(el);
               return {
                 name: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30),
                 w: Math.round(r.width),
                 h: Math.round(r.height),
-                wood: getComputedStyle(el).backgroundImage.includes('wood.jpg'),
+                wood: cs.backgroundImage.includes('wood'),
               };
             })
-            .filter((p) => p.w < 44 || p.h < 44 || !p.wood),
+            .filter((p) => p.w < 44 || p.h < 44 || p.wood),
         );
-        expect(small, `${vp.width} ${stage}`).toEqual([]);
-        // and nothing paints over them: the plaque is what you hit at its centre
+        expect(bad, `${vp.width} ${stage}`).toEqual([]);
+        // nothing paints over them: the button is what you hit at its centre
         const covered = await page.evaluate(() =>
           Array.from(document.querySelectorAll<HTMLElement>('.plaque'))
             .filter((el) => getComputedStyle(el).visibility !== 'hidden' && !el.hidden)
@@ -456,69 +337,94 @@ test.describe('v5 · 2 таблички', () => {
               const y = r.top + r.height / 2;
               const inView = x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight;
               const top = document.elementFromPoint(x, y);
-              return { name: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 24), inView, ok: !!top && el.contains(top) };
+              return {
+                name: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 24),
+                inView,
+                ok: !!top && el.contains(top),
+              };
             })
             .filter((p) => p.inView && !p.ok),
         );
-        expect(covered, `${vp.width} ${stage}: plaques covered by other layers`).toEqual([]);
+        expect(covered, `${vp.width} ${stage}: buttons covered by other layers`).toEqual([]);
       }
     }
   });
 });
 
-test.describe('v5 · 3 капсула прогресса', () => {
-  test('shows «Заказ N из 4», 4 dots, no old order label or score in header', async ({ page }) => {
-    for (const orderId of [1, 3, 4] as const) {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      const hash = await seedOrder(page, orderId, 'story');
-      await visitBar(page, hash);
-      await page.waitForSelector('[data-capsule]');
-      const cap = await page.evaluate(() => {
-        const c = document.querySelector('[data-capsule]') as HTMLElement;
-        const cs = getComputedStyle(c);
-        return {
-          text: (c.querySelector('[data-capsule-cap]')!.textContent || '').replace(/\u00a0/g, ' '),
-          dots: c.querySelectorAll('.dot').length,
-          lines: c.querySelectorAll('.capsule__line').length,
-          done: c.querySelectorAll('.dot.is-done').length,
-          bg: cs.backgroundColor,
-          radius: parseFloat(cs.borderTopLeftRadius),
-          centerX: c.getBoundingClientRect().left + c.getBoundingClientRect().width / 2,
-          frameCenterX: (() => {
-            const f = document.querySelector('.stage__frame')!.getBoundingClientRect();
-            return f.left + f.width / 2;
-          })(),
-        };
-      });
-      expect(cap.text).toBe(`Заказ ${orderId} из 4`);
-      expect(cap.dots).toBe(4);
-      expect(cap.lines).toBe(3);
-      expect(cap.done).toBe(orderId - 1);
-      expect(cap.radius).toBeGreaterThanOrEqual(16);
-      expect(cap.bg).toMatch(/^rgb\((0|5), ?(0|3), ?(0|2)\)$/);
-      expect(Math.abs(cap.centerX - cap.frameCenterX)).toBeLessThanOrEqual(2);
-      const body = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ');
-      expect(body).not.toMatch(/^Заказ \d$/m);
-      expect(await page.locator('.prog, .brand, .top').count()).toBe(0);
+test.describe('v7 · прогресс: четыре стопки на полке', () => {
+  test('four shot glasses on a shelf + «Заказ N из 4»; solved ones are poured; no old dots', async ({ page }) => {
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 320, height: 640 },
+    ]) {
+      for (const orderId of [1, 3, 4] as const) {
+        await page.setViewportSize(vp);
+        const hash = await seedOrder(page, orderId, 'story');
+        await visitBar(page, hash);
+        await page.waitForSelector('[data-capsule]');
+        const cap = await page.evaluate(() => {
+          const c = document.querySelector('[data-capsule]') as HTMLElement;
+          const frame = document.querySelector('.stage__frame')!.getBoundingClientRect();
+          const cr = c.getBoundingClientRect();
+          const fill = (el: Element) => {
+            const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform);
+            return m ? Number(m[1]!.split(',')[3]) : 1;
+          };
+          return {
+            text: (c.querySelector('[data-capsule-cap]')!.textContent || '').replace(/\u00a0/g, ' '),
+            glasses: c.querySelectorAll('.shot').length,
+            shelf: c.querySelectorAll('.capsule__shelf').length,
+            oldDots: document.querySelectorAll('.dot, .capsule__line').length,
+            done: c.querySelectorAll('.shot.is-done').length,
+            current: Array.from(c.querySelectorAll<HTMLElement>('.shot.is-current')).map((s) => s.dataset.dot),
+            fills: Array.from(c.querySelectorAll('.shot__liq')).map(fill),
+            centerX: cr.left + cr.width / 2,
+            frameCenterX: frame.left + frame.width / 2,
+            inView: cr.left >= 0 && cr.right <= innerWidth,
+          };
+        });
+        const tag = `${vp.width} · order ${orderId}`;
+        expect(cap.text, tag).toBe(`Заказ ${orderId} из 4`);
+        expect(cap.glasses, tag).toBe(4);
+        expect(cap.shelf, tag).toBe(1);
+        expect(cap.oldDots, tag).toBe(0);
+        expect(cap.done, tag).toBe(orderId - 1);
+        expect(cap.current, tag).toEqual([String(orderId)]);
+        // poured glasses are full, the others empty
+        cap.fills.forEach((f, i) => {
+          if (i < orderId - 1) expect(f, `${tag} glass ${i + 1} poured`).toBeGreaterThan(0.95);
+          else expect(f, `${tag} glass ${i + 1} empty`).toBeLessThan(0.05);
+        });
+        expect(Math.abs(cap.centerX - cap.frameCenterX), tag).toBeLessThanOrEqual(2);
+        expect(cap.inView, tag).toBe(true);
+        const body = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ');
+        expect(body).not.toMatch(/^Заказ \d$/m);
+      }
     }
   });
 
-  test('solving an order draws the check in 300ms', async ({ page }) => {
+  test('a solved order pours its glass in 600 ms', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
     await visitBar(page, hash);
     await finishSubtitles(page);
     const order = SCENARIO.orders[0]!;
     await page.locator(`[data-opt="${correctOption(order).id}"]`).click();
-    await page.waitForSelector('.dot.is-fresh');
+    await page.waitForSelector('.shot.is-fresh');
     const anim = await page.evaluate(() => {
-      const path = document.querySelector('.dot.is-fresh .check') as SVGPathElement;
-      const cs = getComputedStyle(path);
-      return { duration: cs.animationDuration, name: cs.animationName, bg: getComputedStyle(path.closest('.dot')!).backgroundColor };
+      const liq = document.querySelector('.shot.is-fresh .shot__liq')!;
+      const cs = getComputedStyle(liq);
+      return { duration: cs.animationDuration, name: cs.animationName };
     });
-    expect(anim.duration).toBe('0.3s');
-    expect(anim.name).toBe('check-draw');
-    expect(anim.bg).toBe('rgb(201, 161, 90)');
+    expect(anim).toEqual({ duration: '0.6s', name: 'shot-pour' });
+    await page.waitForTimeout(800);
+    const d = await page.evaluate(() => {
+      const m = /matrix\(([^)]+)\)/.exec(
+        getComputedStyle(document.querySelector('.shot[data-dot="1"] .shot__liq')!).transform,
+      );
+      return m ? Number(m[1]!.split(',')[3]) : 1;
+    });
+    expect(d).toBeGreaterThan(0.95);
   });
 });
 
@@ -554,7 +460,7 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
     expect(cap).toBe('Заказ 4 из 4');
   });
 
-  test('mobile: square scene on top, nothing clipped, bottom plaque reachable, nothing over the scene', async ({
+  test('mobile: picture on top, text and answers below it, nothing over the bartender, nothing clipped', async ({
     page,
   }) => {
     const rows: Record<string, unknown>[] = [];
@@ -568,20 +474,27 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
           const scene = document.querySelector('.stage__layer.is-on') as HTMLElement;
           const sr = scene.getBoundingClientRect();
           const cap = document.querySelector('[data-capsule]') as HTMLElement | null;
-          const hud = document.querySelector('.hud') as HTMLElement;
           const cine = document.querySelector('.cine') as HTMLElement;
           const cr = cine.getBoundingClientRect();
           const plaques = Array.from(document.querySelectorAll<HTMLElement>('.plaque')).filter(
+            (el) =>
+              getComputedStyle(el).visibility !== 'hidden' &&
+              getComputedStyle(el).display !== 'none' &&
+              !el.closest('.hud'),
+          );
+          const inter = (a: DOMRect, b: DOMRect) =>
+            a.bottom > b.top + 1 && a.top < b.bottom - 1 && a.right > b.left + 1 && a.left < b.right - 1;
+          // any UI box intersecting the picture?
+          const ui = plaques.map((el) => el.getBoundingClientRect()).concat(cap ? [cap.getBoundingClientRect()] : []);
+          const overScene = ui.filter((r) => inter(r, sr)).length;
+          // the options never overlap the subtitle text
+          const sub = document.querySelector('.sub:not(.sub--probe)') as HTMLElement | null;
+          const subR = sub?.getBoundingClientRect();
+          const opts = Array.from(document.querySelectorAll<HTMLElement>('[data-opt]')).filter(
             (el) => getComputedStyle(el).visibility !== 'hidden',
           );
-          // any UI box intersecting the square scene?
-          const ui = [hud, cine, ...plaques]
-            .filter((el) => el !== cine && el !== hud)
-            .concat(cap ? [cap] : [])
-            .map((el) => el.getBoundingClientRect())
-            .filter((r) => r.bottom > sr.top + 1 && r.top < sr.bottom - 1 && r.right > sr.left && r.left < sr.right);
+          const overSub = subR && sub!.textContent ? opts.filter((o) => inter(o.getBoundingClientRect(), subR)).length : 0;
           const last = plaques[plaques.length - 1]!;
-          const before = cine.scrollTop;
           last.scrollIntoView({ block: 'end', behavior: 'instant' as ScrollBehavior });
           const lr = last.getBoundingClientRect();
           const cr2 = cine.getBoundingClientRect();
@@ -589,13 +502,13 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
           return {
             sceneW: sr.width,
             sceneH: sr.height,
-            sceneTop: sr.top,
             sceneBottom: sr.bottom,
-            expected: Math.min(innerWidth, innerHeight * 0.5),
-            overlapsScene: ui.length,
+            minScene: Math.min(innerWidth * 0.48, innerHeight * 0.26),
+            overScene,
+            overSub,
             cineTop: cr.top,
-            scrollable: cine.scrollHeight > cine.clientHeight + 1,
-            scrolled: cine.scrollTop - before,
+            cineBottom: cr.bottom,
+            vh: innerHeight,
             lastReachable: lr.bottom <= cr2.bottom + 2 && lr.top >= cr2.top - 2,
             hScroll: doc.scrollWidth > doc.clientWidth + 1,
             lastName: (last.textContent || '').trim().slice(0, 24),
@@ -603,11 +516,13 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
         });
         rows.push({ vp: `${vp.width}x${vp.height}`, stage, ...m });
         const tag = `${vp.width} ${stage}`;
-        expect(Math.abs(m.sceneW - m.sceneH), tag).toBeLessThanOrEqual(1);
-        expect(Math.abs(m.sceneW - m.expected), tag).toBeLessThanOrEqual(2);
-        expect(m.overlapsScene, `${tag}: UI over the bartender`).toBe(0);
+        expect(m.sceneW, tag).toBeGreaterThanOrEqual(vp.width - 1);
+        expect(m.sceneH, tag).toBeGreaterThanOrEqual(m.minScene - 2);
+        expect(m.overScene, `${tag}: UI over the bartender`).toBe(0);
+        expect(m.overSub, `${tag}: options over the subtitle`).toBe(0);
         expect(m.cineTop, tag).toBeGreaterThanOrEqual(m.sceneBottom - 1);
-        expect(m.lastReachable, `${tag}: last plaque ${m.lastName}`).toBe(true);
+        expect(m.cineBottom, tag).toBeLessThanOrEqual(m.vh + 1);
+        expect(m.lastReachable, `${tag}: last button ${m.lastName}`).toBe(true);
         expect(m.hScroll, tag).toBe(false);
       }
     }
@@ -616,9 +531,80 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
     console.log('MOBILE_METRICS', JSON.stringify(rows));
   });
 
+  test('mobile: all four answers are on screen right under the subtitle (390×844)', async ({ page }) => {
+    await open(page, 'story', { width: 390, height: 844 });
+    const m = await page.evaluate(() => {
+      const sub = document.querySelector('.sub:not(.sub--probe)')!.getBoundingClientRect();
+      return {
+        subBottom: sub.bottom,
+        opts: Array.from(document.querySelectorAll<HTMLElement>('[data-opt]')).map((o) => {
+          const r = o.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        }),
+        vh: innerHeight,
+      };
+    });
+    expect(m.opts).toHaveLength(4);
+    for (const o of m.opts) {
+      expect(o.top).toBeGreaterThanOrEqual(m.subBottom - 1);
+      expect(o.bottom).toBeLessThanOrEqual(m.vh + 1);
+    }
+  });
+
+  test('mobile: no empty zone at the bottom on «Слушаю» and on the receipt', async ({ page }) => {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+    ]) {
+      // «Слушаю»
+      await page.setViewportSize(vp);
+      const hash = await seedStage(page, 'entrance');
+      await visit(page, hash);
+      await enterBar(page, false);
+      await page.waitForSelector('#btn-listen');
+      await page.waitForTimeout(900);
+      const listen = await page.evaluate(() => {
+        const b = document.querySelector<HTMLElement>('#btn-listen')!.getBoundingClientRect();
+        const scene = document.querySelector('.stage__layer.is-on')!.getBoundingClientRect();
+        return { gap: innerHeight - b.bottom, sceneH: scene.height, vh: innerHeight };
+      });
+      expect(listen.gap, `${vp.width} «Слушаю»: gap under the button`).toBeLessThanOrEqual(64);
+      expect(listen.gap).toBeGreaterThanOrEqual(0);
+      // the picture takes everything the button does not need
+      expect(listen.sceneH, `${vp.width} «Слушаю»: picture`).toBeGreaterThan(listen.vh * 0.6);
+
+      // receipt
+      await page.setViewportSize(vp);
+      const hash2 = await seedStage(page, 'bill');
+      await visitBar(page, hash2);
+      await page.waitForSelector('[data-receipt]');
+      await page.waitForFunction(() => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1', null, {
+        timeout: 8000,
+      });
+      const rec = await page.evaluate(() => {
+        const cine = document.querySelector('.cine') as HTMLElement;
+        const cr = cine.getBoundingClientRect();
+        const content = Array.from(cine.querySelectorAll<HTMLElement>('.receipt, .plaque'))
+          .filter((el) => getComputedStyle(el).visibility !== 'hidden')
+          .map((el) => el.getBoundingClientRect().bottom);
+        const scene = document.querySelector('.stage__layer.is-on')!.getBoundingClientRect();
+        return {
+          gap: cr.bottom - Math.max(...content),
+          vh: innerHeight,
+          cineBottom: cr.bottom,
+          sceneH: scene.height,
+          minScene: Math.min(innerWidth * 0.48, innerHeight * 0.26),
+        };
+      });
+      expect(rec.cineBottom, `${vp.width} receipt: text area reaches the bottom`).toBeGreaterThanOrEqual(rec.vh - 1);
+      expect(rec.gap, `${vp.width} receipt: nothing but padding under the last button`).toBeLessThanOrEqual(40);
+      expect(rec.sceneH, `${vp.width} receipt: the picture stays`).toBeGreaterThanOrEqual(rec.minScene - 2);
+    }
+  });
+
   test('desktop: UI does not cover the bartender face', async ({ page }) => {
-    // Face band of story_1280.jpg ≈ x 52–70 %, y 6–45 % of the frame (the top 6 % is only the hair
-    // tuft; the capsule is specified top-centre and may touch it).
+    // Face band of story_1280.jpg ≈ x 52–70 %, y 6–45 % of the frame. The progress shelf is
+    // specified top-centre: it may touch the hair, but must stay above the eyes.
     await open(page, 'story', { width: 1920, height: 1080 });
     const hit = await page.evaluate(() => {
       const f = document.querySelector('.stage__frame')!.getBoundingClientRect();
@@ -628,17 +614,15 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
         t: f.top + f.height * 0.06,
         b: f.top + f.height * 0.45,
       };
-      const boxes = Array.from(
-        document.querySelectorAll<HTMLElement>('.capsule, .plaque, .cine__sub'),
-      )
+      const boxes = Array.from(document.querySelectorAll<HTMLElement>('.plaque, .cine__sub'))
         .filter((el) => getComputedStyle(el).visibility !== 'hidden')
         .map((el) => ({ name: el.className, r: el.getBoundingClientRect() }))
-        .filter(
-          ({ r }) => r.right > face.l && r.left < face.r && r.bottom > face.t && r.top < face.b,
-        );
-      return boxes.map((b) => b.name);
+        .filter(({ r }) => r.right > face.l && r.left < face.r && r.bottom > face.t && r.top < face.b);
+      const cap = document.querySelector('[data-capsule]')!.getBoundingClientRect();
+      return { boxes: boxes.map((b) => b.name), capBottomPct: (cap.bottom - f.top) / f.height };
     });
-    expect(hit).toEqual([]);
+    expect(hit.boxes).toEqual([]);
+    expect(hit.capBottomPct).toBeLessThanOrEqual(0.14);
   });
 });
 
@@ -1196,145 +1180,570 @@ test.describe('v6 · живое ожидание', () => {
   });
 });
 
-test.describe('v6 · субтитры сами', () => {
-  /** Waits for the reveal to end (data-sub-dwell set), then for the index to change; returns ms and dwell. */
-  async function measureAutoAdvance(page: Page) {
-    return page.evaluate(
-      () =>
-        new Promise<{ dwell: number; len: number; elapsed: number; from: string; to: string }>((resolve, reject) => {
-          const host = document.querySelector<HTMLElement>('[data-sub]')!;
-          const fail = window.setTimeout(() => reject(new Error('no auto-advance in 20 s')), 20_000);
-          const waitDwell = () => {
-            if (host.dataset.subDwell) return start();
-            window.setTimeout(waitDwell, 20);
-          };
-          const start = () => {
-            const dwell = Number(host.dataset.subDwell);
-            const from = host.dataset.subIndex!;
-            const len = (host.querySelector('.sub')!.textContent ?? '').length;
-            const t0 = performance.now();
-            const poll = () => {
-              if (host.dataset.subIndex !== from) {
-                window.clearTimeout(fail);
-                resolve({ dwell, len, elapsed: performance.now() - t0, from, to: host.dataset.subIndex! });
-              } else window.setTimeout(poll, 20);
-            };
-            poll();
-          };
-          waitDwell();
-        }),
+test.describe('v7 · субтитры: только по касанию', () => {
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    test(`no auto-advance; «›» sits under the text, centered, never wraps · ${vp.width}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(vp);
+      const hash = await seedStage(page, 'hint'); // reply + hint = two phrases
+      await visitBar(page, hash);
+      await page.waitForSelector('[data-sub][data-sub-ready]');
+      const host = page.locator('[data-sub]');
+      const count = Number(await host.getAttribute('data-sub-count'));
+      expect(count).toBeGreaterThanOrEqual(2);
+
+      // wait for the reveal of phrase 1 to end: «›» appears
+      const next = page.locator('[data-sub-next]');
+      await expect(next).toBeVisible();
+      const geo = await page.evaluate(() => {
+        const b = document.querySelector<HTMLElement>('[data-sub-next]')!;
+        const br = b.getBoundingClientRect();
+        const t = document.querySelector<HTMLElement>('.sub:not(.sub--probe)')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        return {
+          bTop: br.top,
+          tBottom: t.bottom,
+          bCenter: br.left + br.width / 2,
+          tCenter: t.left + t.width / 2,
+          right: br.right,
+          left: br.left,
+          w: br.width,
+          h: br.height,
+          nowrap: getComputedStyle(b).whiteSpace,
+          textLines: range.getClientRects().length,
+          text: b.textContent,
+        };
+      });
+      expect(geo.text).toBe('›');
+      expect(geo.bTop, 'under the text').toBeGreaterThanOrEqual(geo.tBottom - 1);
+      expect(Math.abs(geo.bCenter - geo.tCenter), 'centered under the text').toBeLessThanOrEqual(2);
+      expect(geo.left).toBeGreaterThanOrEqual(0);
+      expect(geo.right).toBeLessThanOrEqual(vp.width);
+      expect(geo.w).toBeGreaterThanOrEqual(44);
+      expect(geo.h).toBeGreaterThanOrEqual(36);
+      expect(geo.nowrap).toBe('nowrap');
+      expect(geo.textLines, 'the sign is on one line').toBe(1);
+
+      // nobody touches the screen: the phrase stays (longer than the old reading dwell)
+      await page.waitForTimeout(5200);
+      await expect(host).toHaveAttribute('data-sub-index', '1');
+
+      // «›» goes on
+      await next.click();
+      await expect(host).toHaveAttribute('data-sub-index', '2');
+      // a tap on the text goes on too, once the phrase is fully shown
+      if (count > 2) {
+        await expect(next).toBeVisible();
+        await page.locator('.sub:not(.sub--probe)').click();
+        await expect(host).toHaveAttribute('data-sub-index', '3');
+      }
+
+      // the last phrase hangs until the guest answers
+      await finishSubtitles(page);
+      await expect(host).toHaveAttribute('data-sub-index', String(count));
+      await expect(host).toHaveAttribute('data-sub-done', '1');
+      const lastText = await page.locator('.sub:not(.sub--probe)').innerText();
+      await expect(page.locator('[data-opt]').first()).toBeVisible();
+      await page.waitForTimeout(5200);
+      await expect(host).toHaveAttribute('data-sub-index', String(count));
+      expect(await page.locator('.sub:not(.sub--probe)').innerText()).toBe(lastText);
+      await expect(page.locator('[data-opt]').first()).toBeVisible();
+      await expect(next).toBeHidden();
+    });
+  }
+
+  test('desktop: a one-phrase subtitle has no «›»; it hangs until the answer', async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const hash = await seedOrder(page, 1, 'story');
+    await visitBar(page, hash);
+    await page.waitForSelector('[data-sub][data-sub-ready]');
+    const host = page.locator('[data-sub]');
+    expect(await host.getAttribute('data-sub-count')).toBe('1');
+    await expect(page.locator('[data-sub-next]')).toBeHidden();
+    await expect(page.locator('[data-opt]').first()).toBeVisible({ timeout: 10_000 });
+    const text = await page.locator('.sub:not(.sub--probe)').innerText();
+    await page.waitForTimeout(5200);
+    expect(await page.locator('.sub:not(.sub--probe)').innerText()).toBe(text);
+    await expect(host).toHaveAttribute('data-sub-index', '1');
+  });
+
+  test('reduced motion: phrase is shown at once, still no auto-advance', async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const hash = await seedStage(page, 'hint');
+    await visitBar(page, hash);
+    await page.waitForSelector('[data-sub][data-sub-ready]');
+    const host = page.locator('[data-sub]');
+    await expect(page.locator('[data-sub-next]')).toBeVisible();
+    await page.waitForTimeout(5200);
+    await expect(host).toHaveAttribute('data-sub-index', '1');
+  });
+
+  test('the entrance has no «БАРМЕН» caption', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const hash = await seedStage(page, 'entrance');
+    await visit(page, hash);
+    await page.waitForSelector('[data-sub][data-sub-ready]');
+    await expect(page.locator('.sub:not(.sub--probe)')).toHaveText(
+      new RegExp(SCENARIO.entranceLine.slice(0, 6)),
+    );
+    await expect(page.locator('.cine__label')).toBeHidden();
+    expect(await page.locator('body').innerText()).not.toMatch(/бармен/i);
+  });
+});
+
+function mumbleProbeInit(): void {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const w = window as any;
+  w.__mumble = [] as number[];
+  const proto = (window.BaseAudioContext || window.AudioContext).prototype as any;
+  const orig = proto.createOscillator;
+  proto.createOscillator = function (this: unknown, ...args: unknown[]) {
+    const osc = orig.apply(this, args);
+    const set = osc.frequency.setValueAtTime.bind(osc.frequency);
+    osc.frequency.setValueAtTime = (v: number, t: number) => {
+      if (osc.type === 'sawtooth') w.__mumble.push(v);
+      return set(v, t);
+    };
+    return osc;
+  };
+}
+
+test.describe('v7 · чек: три статуса и печать построчно', () => {
+  async function seedReceipt(page: Page) {
+    const mk = (
+      orderId: number,
+      extra: { tried: string[]; hint: boolean; first: boolean },
+    ) => ({
+      orderId,
+      triedWrongIds: extra.tried,
+      hintOpened: extra.hint,
+      solved: true,
+      firstTry: extra.first,
+      lastReply: null,
+      stage: 'yes',
+    });
+    const state = {
+      schemaVersion: 3,
+      entered: true,
+      orderOrder: [1, 2, 3, 4],
+      progress: {
+        1: mk(1, { tried: [], hint: false, first: true }),
+        2: mk(2, { tried: ['o2-a'], hint: false, first: false }),
+        3: mk(3, { tried: ['o3-a', 'o3-b'], hint: true, first: false }),
+        4: mk(4, { tried: [], hint: false, first: true }),
+      },
+      startedAtMs: Date.now(),
+      billPlayed: true,
+    };
+    await page.addInitScript(
+      ({ key, value }) => localStorage.setItem(key, JSON.stringify(value)),
+      { key: 'botobar:session:v3', value: state },
     );
   }
 
+  test('the receipt says «с первого раза» / «со второго раза» / «с подсказкой» per order', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedReceipt(page);
+    await visitBar(page, '#/final');
+    await page.waitForSelector('[data-receipt]');
+    await page.waitForFunction(() => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1', null, {
+      timeout: 10_000,
+    });
+    const lines = (await page.locator('.receipt__lines p').allInnerTexts()).map((s) => s.replace(/\u00a0|\u00ad/g, ' '));
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toMatch(/с первого раза/);
+    expect(lines[1]).toMatch(/со второго раза/);
+    expect(lines[2]).toMatch(/с подсказкой/);
+    expect(lines[3]).toMatch(/с первого раза/);
+    expect(lines[1]).not.toMatch(/с первого раза|с подсказкой/);
+    expect(lines[2]).not.toMatch(/с первого раза|со второго раза/);
+  });
+
+  test('the till prints line by line; the paper does not jump', async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedReceipt(page);
+    await visitBar(page, '#/final');
+    await page.waitForSelector('[data-receipt]');
+    const samples = await page.evaluate(
+      () =>
+        new Promise<{ printed: number[]; total: number; h0: number; h1: number; visible0: number }>((resolve) => {
+          const r = document.querySelector<HTMLElement>('[data-receipt]')!;
+          const total = Number(r.dataset.lines);
+          const h0 = r.getBoundingClientRect().height;
+          const visible0 = r.querySelectorAll('.is-printed').length;
+          const printed: number[] = [];
+          const tick = () => {
+            printed.push(Number(r.dataset.printed));
+            if (r.dataset.printDone === '1') {
+              resolve({ printed, total, h0, h1: r.getBoundingClientRect().height, visible0 });
+            } else window.setTimeout(tick, 80);
+          };
+          tick();
+        }),
+    );
+    expect(samples.total).toBeGreaterThanOrEqual(8);
+    expect(samples.printed[0]).toBeLessThan(samples.total);
+    for (let i = 1; i < samples.printed.length; i += 1) {
+      expect(samples.printed[i]!).toBeGreaterThanOrEqual(samples.printed[i - 1]!);
+    }
+    expect(new Set(samples.printed).size, 'lines appear one after another').toBeGreaterThanOrEqual(4);
+    expect(samples.printed.at(-1)).toBe(samples.total);
+    expect(Math.abs(samples.h1 - samples.h0), 'paper height stays').toBeLessThanOrEqual(1);
+  });
+
+  test('reduced motion: the receipt is printed at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedReceipt(page);
+    await visitBar(page, '#/final');
+    await page.waitForSelector('[data-receipt]');
+    const r = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-receipt]')!;
+      return { printed: el.dataset.printed, lines: el.dataset.lines, done: el.dataset.printDone };
+    });
+    expect(r.printed).toBe(r.lines);
+    expect(r.done).toBe('1');
+  });
+
+  test('mobile receipt: finished paper + buttons, screenshot', async ({ page }) => {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+    ]) {
+      await page.setViewportSize(vp);
+      await seedReceipt(page);
+      await visitBar(page, '#/final');
+      await page.waitForFunction(() => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1', null, {
+        timeout: 10_000,
+      });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: join(OUT, `${vp.width}x${vp.height}-receipt.png`) });
+    }
+  });
+});
+
+test.describe('v7 · счёт: клип доигрывается целиком', () => {
   for (const reduced of [false, true]) {
-    test(`a subtitle holds for reading time (55 ms/char, min 2.2 s) and changes itself${reduced ? ' · reduced motion' : ''}`, async ({
+    test(`«Подать счёт» plays the clip to the end (currentTime grows)${reduced ? ' · reduced motion + «Пропустить»' : ''}`, async ({
       page,
     }) => {
-      test.setTimeout(45_000);
+      test.setTimeout(60_000);
       if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.setViewportSize({ width: 1280, height: 800 });
-      const hash = await seedOrder(page, 1, 'story');
+      const hash = await seedStage(page, 'final');
       await visitBar(page, hash);
-      await page.waitForSelector('[data-sub][data-sub-ready]');
-      const m = await measureAutoAdvance(page);
-      const expected = Math.max(2200, 55 * m.len);
-      expect(Math.abs(m.dwell - expected), `dwell ${m.dwell} vs ${expected} (len ${m.len})`).toBeLessThanOrEqual(55 * 6);
-      expect(m.elapsed).toBeGreaterThanOrEqual(m.dwell - 150);
-      expect(m.elapsed).toBeLessThanOrEqual(m.dwell + 600);
-      expect([m.from, m.to]).toEqual(['1', '2']);
-      writeFileSync(join(OUT, `subtitle-dwell${reduced ? '-reduced' : ''}.json`), JSON.stringify(m, null, 2));
+      await finishSubtitles(page);
+      const t0 = Date.now();
+      await page.getByRole('button', { name: 'Подать счёт' }).click();
+      await page.waitForFunction(
+        () => {
+          const v = document.querySelector<HTMLVideoElement>('video[data-bill]');
+          return !!v && !v.hidden && v.currentTime > 0.2 && !v.paused;
+        },
+        null,
+        { timeout: 8000 },
+      );
+      const a = await page.evaluate(() => document.querySelector<HTMLVideoElement>('video[data-bill]')!.currentTime);
+      await page.waitForTimeout(600);
+      const b = await page.evaluate(() => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]')!;
+        return { t: v.currentTime, d: v.duration };
+      });
+      expect(b.t, 'the clip keeps playing').toBeGreaterThan(a + 0.3);
+      expect(b.d).toBeGreaterThan(2);
+
+      if (reduced) {
+        const skip = page.locator('[data-bill-skip]');
+        await expect(skip).toBeVisible();
+        await expect(skip).toHaveText('Пропустить');
+        await skip.click();
+        await page.waitForSelector('[data-receipt]', { timeout: 5000 });
+        expect(Date.now() - t0, 'skip goes straight to the receipt').toBeLessThan(b.d * 1000);
+      } else {
+        await expect(page.locator('[data-bill-skip]')).toBeHidden();
+        await page.waitForSelector('[data-receipt]', { timeout: 30_000 });
+        expect(Date.now() - t0, 'not cut short').toBeGreaterThanOrEqual(b.d * 1000 - 1500);
+      }
+      // then the bartender goes back to wiping a glass next to the receipt
+      await page.waitForFunction(() => {
+        const v = document.querySelector('.stage__layer.is-on video[data-loop]') as HTMLVideoElement | null;
+        return !!v && v.currentTime > 0.3 && !v.paused;
+      }, null, { timeout: 10_000 }).catch(() => undefined);
+      if (!reduced) {
+        const loop = await page.evaluate(() => {
+          const v = document.querySelector('.stage__layer.is-on video[data-loop]') as HTMLVideoElement | null;
+          return v ? { t: v.currentTime, paused: v.paused } : null;
+        });
+        expect(loop?.paused).toBe(false);
+      }
     });
   }
+});
 
-  test('with no input at all the story runs to the last subtitle and the options appear', async ({ page }) => {
+test.describe('v7 · бормотание бармена', () => {
+  test('a short syllable per revealed word; quiet voice range; muted by the sound button', async ({ page }) => {
     test.setTimeout(60_000);
+    await page.addInitScript(audioProbeInit);
+    await page.addInitScript(mumbleProbeInit);
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
     await visitBar(page, hash);
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    await expect(page.locator('[data-opt]').first()).toBeHidden();
-    await expect(page.locator('[data-opt]').first()).toBeVisible({ timeout: 40_000 });
-    await expect(page.locator('[data-sub]')).toHaveAttribute('data-sub-done', '1');
-  });
-
-  test('hover pauses the auto-advance, leaving resumes it', async ({ page }) => {
-    test.setTimeout(45_000);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedOrder(page, 1, 'story');
-    await visitBar(page, hash);
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    await page.locator('[data-sub] .sub').hover();
-    await expect(page.locator('[data-sub]')).toHaveAttribute('data-sub-paused', '1');
-    await page.waitForTimeout(3600); // longer than the minimum 2.2 s
-    expect(await page.locator('[data-sub]').getAttribute('data-sub-index')).toBe('1');
-    await page.mouse.move(5, 5);
-    await expect(page.locator('[data-sub]')).not.toHaveAttribute('data-sub-paused', '1');
-    await expect(page.locator('[data-sub]')).toHaveAttribute('data-sub-index', '2', { timeout: 10_000 });
-  });
-
-  test('keyboard focus on the subtitle pauses it too', async ({ page }) => {
-    test.setTimeout(45_000);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedOrder(page, 1, 'story');
-    await visitBar(page, hash);
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    for (let i = 0; i < 12; i += 1) {
-      await page.keyboard.press('Tab');
-      if (await page.evaluate(() => document.activeElement?.hasAttribute('data-sub-next') ?? false)) break;
-    }
-    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-sub-next'))).toBe(true);
-    await expect(page.locator('[data-sub]')).toHaveAttribute('data-sub-paused', '1');
-    await page.waitForTimeout(3600);
-    expect(await page.locator('[data-sub]').getAttribute('data-sub-index')).toBe('1');
-  });
-
-  test('«Дальше ›» and the «N/M» counter; no ▸; one subtitle has no controls', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedOrder(page, 1, 'story');
-    await visitBar(page, hash);
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    const count = Number(await page.locator('[data-sub]').getAttribute('data-sub-count'));
-    expect(count).toBeGreaterThanOrEqual(2);
-    await expect(page.locator('[data-sub-pos]')).toHaveText(`1/${count}`);
-    const next = page.getByRole('button', { name: 'Дальше ›' });
-    await expect(next).toBeVisible();
-    // «Дальше ›» is a plaque, ≥44 px, and sits to the right of the subtitle text on wide screens
-    const geo = await page.evaluate(() => {
-      const b = document.querySelector<HTMLElement>('[data-sub-next]')!.getBoundingClientRect();
-      const t = document.querySelector<HTMLElement>('.sub:not(.sub--probe)')!.getBoundingClientRect();
-      return { h: b.height, w: b.width, bLeft: b.left, tRight: t.right };
-    });
-    expect(geo.h).toBeGreaterThanOrEqual(44);
-    expect(geo.bLeft).toBeGreaterThanOrEqual(geo.tRight - 1);
-    await next.click();
-    await expect(page.locator('[data-sub]')).toHaveAttribute('data-sub-index', '2');
-    await expect(page.locator('[data-sub-pos]')).toHaveText(`2/${count}`);
     await finishSubtitles(page);
-    await expect(page.getByRole('button', { name: 'Дальше ›' })).toBeHidden();
-    await expect(page.locator('[data-sub-pos]')).toHaveText(`${count}/${count}`);
-    expect(await page.locator('.cine__sub').innerText()).not.toContain('▸');
-    expect(await page.locator('[data-sub-next]').count()).toBe(1);
 
-    // order 3 fits one subtitle on desktop: no controls at all
-    const hash3 = await seedOrder(page, 3, 'story');
-    await visitBar(page, hash3);
+    // sound on
+    await page.locator('#btn-sound').click();
+    await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, { timeout: 15_000 });
+    const count = () => page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.length);
+    const base = await count();
+
+    const order = SCENARIO.orders[0]!;
+    const wrong = order.options.filter((o) => !o.correct);
+    await page.locator(`[data-opt="${wrong[0]!.id}"]`).click();
     await page.waitForSelector('[data-sub][data-sub-ready]');
-    expect(await page.locator('[data-sub]').getAttribute('data-sub-count')).toBe('1');
-    await expect(page.locator('[data-sub-nav]')).toBeHidden();
+    // let the phrase reveal by itself: skipping with Space would skip the mumble too
+    await page.waitForSelector('[data-sub][data-sub-done]');
+    const words = await page.locator('.sub:not(.sub--probe) .w').count();
+    const got = (await count()) - base;
+    expect(got, 'one syllable per word').toBe(words);
+    const hz = await page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.slice(-8));
+    for (const f of hz) {
+      expect(f).toBeGreaterThan(60);
+      expect(f).toBeLessThan(400);
+    }
+
+    // muted by the same button: new phrases are silent
+    await page.locator('#btn-sound').click();
+    await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
+    const before = await count();
+    await page.locator(`[data-opt="${wrong[1]!.id}"]`).click();
+    await page.waitForSelector('[data-sub][data-sub-ready]');
+    await finishSubtitles(page); // reply + hint: two phrases; muted, so skipping is fine
+    expect(await count(), 'muted: no mumble').toBe(before);
   });
 
-  test('mobile: counter and «Дальше ›» sit under the text, inside the screen', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('no mumble without sound (nothing is created before a gesture)', async ({ page }) => {
+    await page.addInitScript(audioProbeInit);
+    await page.addInitScript(mumbleProbeInit);
+    await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
     await visitBar(page, hash);
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    const geo = await page.evaluate(() => {
-      const b = document.querySelector<HTMLElement>('[data-sub-next]')!.getBoundingClientRect();
-      const t = document.querySelector<HTMLElement>('.sub:not(.sub--probe)')!.getBoundingClientRect();
-      return { bTop: b.top, tBottom: t.bottom, right: b.right, h: b.height, vw: innerWidth };
-    });
-    expect(geo.bTop).toBeGreaterThanOrEqual(geo.tBottom - 1);
-    expect(geo.right).toBeLessThanOrEqual(geo.vw);
-    expect(geo.h).toBeGreaterThanOrEqual(44);
+    await finishSubtitles(page);
+    const n = await page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.length);
+    expect(n).toBe(0);
+  });
+});
+
+const PHONES = [
+  { width: 320, height: 640 },
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 414, height: 896 },
+];
+
+test.describe('v7.1 · доработка: телефон и десктоп', () => {
+  test('phones ≤420 px: four answers are four lines, words are not torn, everything fits the screen', async ({
+    page,
+  }) => {
+    for (const vp of PHONES) {
+      await open(page, 'story', vp);
+      const m = await page.evaluate(() => {
+        const opts = Array.from(document.querySelectorAll<HTMLElement>('[data-opt]'));
+        const cine = document.querySelector('.cine') as HTMLElement;
+        const cr = cine.getBoundingClientRect();
+        return {
+          rects: opts.map((o) => {
+            const r = o.getBoundingClientRect();
+            return { left: r.left, top: r.top, bottom: r.bottom, width: r.width };
+          }),
+          wrap: opts.map((o) => getComputedStyle(o).overflowWrap),
+          hyphens: opts.map((o) => getComputedStyle(o).hyphens),
+          torn: opts.filter((o) => o.scrollWidth > o.clientWidth + 1).length,
+          cineScrolls: cine.scrollHeight > cine.clientHeight + 1,
+          cineWidth: cr.width,
+          vh: innerHeight,
+        };
+      });
+      const tag = String(vp.width);
+      expect(m.rects, tag).toHaveLength(4);
+      for (let i = 0; i < 4; i += 1) {
+        expect(Math.abs(m.rects[i]!.left - m.rects[0]!.left), `${tag}: one column`).toBeLessThanOrEqual(1);
+        expect(m.rects[i]!.width, tag).toBeGreaterThan(m.cineWidth * 0.85);
+        expect(m.rects[i]!.bottom, `${tag}: option ${i + 1} on screen`).toBeLessThanOrEqual(m.vh + 1);
+        if (i > 0) expect(m.rects[i]!.top, tag).toBeGreaterThanOrEqual(m.rects[i - 1]!.bottom - 1);
+      }
+      expect(new Set(m.wrap), tag).toEqual(new Set(['normal']));
+      expect(new Set(m.hyphens), tag).toEqual(new Set(['none']));
+      expect(m.torn, `${tag}: a word sticks out of its line`).toBe(0);
+      expect(m.cineScrolls, `${tag}: the text area does not scroll`).toBe(false);
+      await page.screenshot({ path: join(OUT, `opts-${vp.width}.png`) });
+    }
+  });
+
+  test('phones: the whole story is on screen at the answer stage; the frame is whole, no empty strip', async ({
+    page,
+  }) => {
+    const norm = (s: string) => s.replace(/[\u00a0\u00ad\s]+/g, ' ').trim();
+    for (const vp of PHONES) {
+      for (const order of SCENARIO.orders) {
+        await page.setViewportSize(vp);
+        const hash = await seedOrder(page, order.id as 1 | 2 | 3 | 4, 'story');
+        await visitBar(page, hash);
+        await page.waitForSelector('[data-sub][data-sub-done]');
+        await expect(page.locator('[data-opt]').first()).toBeVisible();
+        const m = await page.evaluate(() => {
+          const host = document.querySelector<HTMLElement>('[data-sub]')!;
+          const sub = host.querySelector<HTMLElement>('.sub:not(.sub--probe)')!;
+          const hr = host.getBoundingClientRect();
+          const sr = sub.getBoundingClientRect();
+          const tops = new Set(
+            Array.from(sub.querySelectorAll('.w')).map((w) => Math.round(w.getBoundingClientRect().top)),
+          );
+          return {
+            text: sub.textContent ?? '',
+            count: host.dataset.subCount,
+            below: hr.bottom - sr.bottom,
+            lines: tops.size,
+            lh: parseFloat(getComputedStyle(sub).lineHeight),
+            subH: sr.height,
+          };
+        });
+        const tag = `${vp.width} order ${order.id}`;
+        expect(norm(m.text), tag).toBe(norm(order.story));
+        expect(m.count, tag).toBe('1');
+        expect(m.below, `${tag}: nothing but a few px under the text`).toBeLessThanOrEqual(6);
+        expect(m.subH, `${tag}: no empty lines inside the text box`).toBeLessThanOrEqual(m.lh * m.lines + 4);
+      }
+      // keyboard focus ring sits fully inside the text area
+      await page.keyboard.press('Shift');
+      await page.locator('[data-sub]').focus();
+      const ring = await page.evaluate(() => {
+        const host = document.querySelector<HTMLElement>('[data-sub]')!;
+        const cine = document.querySelector<HTMLElement>('.cine')!;
+        const h = host.getBoundingClientRect();
+        const c = cine.getBoundingClientRect();
+        const cs = getComputedStyle(host);
+        const grow = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+        return {
+          visible: host.matches(':focus-visible'),
+          left: h.left - grow - c.left,
+          top: h.top - grow - c.top,
+          right: c.right - (h.right + grow),
+          bottom: c.bottom - (h.bottom + grow),
+        };
+      });
+      expect(ring.visible, `${vp.width} focus ring shown`).toBe(true);
+      for (const side of [ring.left, ring.top, ring.right, ring.bottom]) {
+        expect(side, `${vp.width}: ring is not clipped`).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  test('desktop: short answers fit on one line in two wide columns (1280, 1440)', async ({ page }) => {
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      for (const order of SCENARIO.orders) {
+        await page.setViewportSize(vp);
+        const hash = await seedOrder(page, order.id as 1 | 2 | 3 | 4, 'story');
+        await visitBar(page, hash);
+        await page.waitForSelector('[data-sub][data-sub-done]');
+        const m = await page.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('[data-opt]')).map((o) => {
+            const range = document.createRange();
+            range.selectNodeContents(o);
+            const tops = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+            return { lines: tops.size, left: Math.round(o.getBoundingClientRect().left), text: o.textContent };
+          }),
+        );
+        for (const o of m) expect(o.lines, `${vp.width} order ${order.id}: «${o.text}»`).toBe(1);
+        expect(new Set(m.map((o) => o.left)).size, 'two columns').toBe(2);
+      }
+      await page.screenshot({ path: join(OUT, `desktop-${vp.width}-options.png`) });
+    }
+  });
+
+  test('where the «БАРМЕН» caption still shows', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows: Record<string, string> = {};
+    for (const stage of ['entrance', 'story', 'no', 'hint', 'yes', 'final'] as StageName[]) {
+      const hash = await seedStage(page, stage);
+      if (stage === 'entrance') await visit(page, hash);
+      else await visitBar(page, hash);
+      await page.waitForSelector('[data-sub][data-sub-ready]');
+      if (stage !== 'entrance') await finishSubtitles(page);
+      const label = await page.locator('.cine__label').evaluate((el) =>
+        (el as HTMLElement).hidden ? '(нет)' : (el.textContent || '').trim(),
+      );
+      rows[stage] = label;
+      await page.screenshot({ path: join(OUT, `caption-${stage}.png` )});
+    }
+    writeFileSync(join(OUT, 'bartender-caption.json'), JSON.stringify(rows, null, 2));
+    expect(rows.entrance).toBe('(нет)');
+    expect(rows.story).toBe('Бармен');
+    expect(rows.hint).toBe('ПОДСКАЗКА');
+  });
+
+  test('320×640 and other phones: receipt + three buttons fit the screen without scrolling', async ({ page }) => {
+    for (const vp of PHONES) {
+      await page.setViewportSize(vp);
+      const hash = await seedStage(page, 'bill');
+      await visitBar(page, hash);
+      await page.waitForFunction(
+        () => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1',
+        null,
+        { timeout: 10_000 },
+      );
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const cine = document.querySelector<HTMLElement>('.cine')!;
+        const doc = document.documentElement;
+        const btns = ['#btn-png', '#btn-efim', '#btn-reset'].map((id) => {
+          const r = document.querySelector<HTMLElement>(id)!.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width };
+        });
+        const rec = document.querySelector<HTMLElement>('[data-receipt]')!.getBoundingClientRect();
+        const hud = document.querySelector<HTMLElement>('.hud')!.getBoundingClientRect();
+        const top = (id: string) => {
+          const b = document.querySelector<HTMLElement>(id)!.getBoundingClientRect();
+          const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return !!el && document.querySelector(id)!.contains(el);
+        };
+        return {
+          btns,
+          rec: { top: rec.top, bottom: rec.bottom, left: rec.left, right: rec.right },
+          hudBottom: hud.bottom,
+          vh: innerHeight,
+          vw: innerWidth,
+          cineScrolls: cine.scrollHeight > cine.clientHeight + 1,
+          docScrolls: doc.scrollHeight > innerHeight + 1,
+          hit: ['#btn-png', '#btn-efim', '#btn-reset'].map(top),
+        };
+      });
+      const tag = String(vp.width);
+      for (const b of m.btns) {
+        expect(b.top, tag).toBeGreaterThanOrEqual(0);
+        expect(b.bottom, `${tag}: button on screen`).toBeLessThanOrEqual(m.vh + 1);
+        expect(b.h, tag).toBeGreaterThanOrEqual(44);
+        expect(b.left, tag).toBeGreaterThanOrEqual(0);
+        expect(b.right, tag).toBeLessThanOrEqual(m.vw);
+      }
+      expect(m.hit, `${tag}: nothing covers the buttons`).toEqual([true, true, true]);
+      expect(m.cineScrolls, `${tag}: no scrolling`).toBe(false);
+      expect(m.docScrolls, tag).toBe(false);
+      expect(m.rec.top, tag).toBeGreaterThanOrEqual(m.hudBottom - 1);
+      expect(m.rec.bottom, `${tag}: receipt above the buttons`).toBeLessThanOrEqual(m.btns[0]!.top);
+      expect(m.rec.left, tag).toBeGreaterThanOrEqual(0);
+      expect(m.rec.right, tag).toBeLessThanOrEqual(m.vw);
+      await page.screenshot({ path: join(OUT, `receipt-${vp.width}.png`) });
+    }
   });
 });

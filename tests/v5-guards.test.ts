@@ -96,18 +96,14 @@ describe('v5 assets and credits', () => {
     expect(total).toBeLessThanOrEqual(1.2 * 1024 * 1024);
   });
 
-  it('wood texture ≤60 KB', () => {
-    expect(statSync(join(ROOT, 'public/ui/wood.jpg')).size).toBeLessThanOrEqual(60 * 1024);
-  });
-
   it('CREDITS.md names every source with its licence', () => {
     const credits = read('CREDITS.md');
     for (const needle of [
       'freesound.org/people/Duasun/sounds/468024',
       'freesound.org/people/squareal/sounds/237398',
       'freesound.org/people/danhelbling/sounds/272384',
-      'freesound.org/people/kyles/sounds/450380',
-      'Wood051',
+      'freesound.org/people/LampEight/sounds/402464',
+      'freesound.org/people/3bagbrew/sounds/57743',
       'CC0',
       'Literata',
       'Manrope',

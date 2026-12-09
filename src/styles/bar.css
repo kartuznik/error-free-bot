@@ -8,7 +8,6 @@
   --focus: #e0b96c;
   --sub-fs: 24px;
   --sub-lh: 1.45;
-  --wood-tex: url('/error-free-bot/ui/wood.jpg');
 }
 
 html,
@@ -150,82 +149,104 @@ body {
   display: none;
 }
 
-/* progress capsule */
+/* progress: four shot glasses on a shelf; a solved order is a poured glass */
 .capsule {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  background: #050302;
-  border: 1px solid rgba(201, 161, 90, 0.4);
-  border-radius: 999px;
-  padding: 7px 16px;
+  gap: 5px;
+  background: rgba(8, 5, 3, 0.74);
+  border: 1px solid rgba(201, 161, 90, 0.3);
+  border-radius: 6px;
+  padding: 6px 14px 6px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
-  min-height: 40px;
 }
 
-.capsule__dots {
+.capsule__shelf {
+  position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 0 8px 4px;
 }
 
-.dot {
-  width: 22px;
-  height: 22px;
+/* the shelf board under the glasses */
+.capsule__shelf::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: #5a3d22;
+  border-top: 1px solid var(--brass2);
+  border-radius: 1px;
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.65);
+}
+
+.shot {
+  position: relative;
+  width: 20px;
+  height: 25px;
   flex: none;
-  border-radius: 50%;
-  border: 2px solid var(--brass2);
-  display: grid;
-  place-items: center;
+  z-index: 1;
 }
 
-.dot svg {
-  width: 16px;
-  height: 16px;
+.shot svg {
+  width: 100%;
+  height: 100%;
   display: block;
+  overflow: visible;
 }
 
-.dot .check {
-  fill: none;
-  stroke: #1a1008;
-  stroke-width: 3.2;
-  stroke-linecap: round;
+.shot__glass {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: var(--brass2);
+  stroke-width: 1.5;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
 }
 
-.dot.is-done {
-  background: var(--brass);
-  border-color: var(--brass);
+.shot__shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1.2;
+  stroke-linecap: round;
 }
 
-.dot.is-current {
-  border-color: #f0cf8a;
-  box-shadow: 0 0 8px rgba(224, 185, 108, 0.6);
+.shot__liq {
+  fill: #c9772b;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
 }
 
-.dot.is-fresh .check {
-  animation: check-draw 300ms ease-out both;
+.shot.is-done .shot__liq {
+  transform: scaleY(1);
 }
 
-@keyframes check-draw {
+.shot.is-done .shot__glass {
+  stroke: var(--brass);
+}
+
+.shot.is-current .shot__glass {
+  stroke: #f0cf8a;
+}
+
+.shot.is-current {
+  filter: drop-shadow(0 0 4px rgba(224, 185, 108, 0.55));
+}
+
+.shot.is-fresh .shot__liq {
+  animation: shot-pour 600ms ease-out both;
+}
+
+@keyframes shot-pour {
   from {
-    stroke-dashoffset: 1;
+    transform: scaleY(0);
   }
   to {
-    stroke-dashoffset: 0;
+    transform: scaleY(1);
   }
-}
-
-.capsule__line {
-  width: 18px;
-  height: 2px;
-  background: var(--brass2);
-  flex: none;
-}
-
-.capsule__line.is-done {
-  background: var(--brass);
 }
 
 .capsule__cap {
@@ -335,41 +356,56 @@ body {
   opacity: 1;
 }
 
-.sub__nav {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 10px;
+/* «›»: next phrase. Always centred under the text and never wraps; its place is kept free
+   while a multi-phrase subtitle plays, so the options do not jump. */
+.sub__next {
+  appearance: none;
+  display: block;
+  margin: 6px auto 0;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(201, 161, 90, 0.55);
+  border-radius: 2px;
+  background: rgba(12, 7, 3, 0.6);
+  color: var(--brass);
+  font: 400 26px/1 'Literata', Georgia, serif;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
 }
 
-.sub__nav[hidden] {
+.sub__next:hover {
+  background: rgba(40, 26, 12, 0.9);
+  color: #f6dfaa;
+  border-color: var(--focus);
+}
+
+.sub__next:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.sub__next[hidden] {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* a lone phrase has no «›» and reserves nothing */
+.cine__sub[data-sub-count='1'] .sub__next {
   display: none;
 }
 
-.sub__pos {
-  font: 600 14px/1 var(--font-ui);
-  letter-spacing: 0.08em;
-  color: var(--brass);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-/* wide screens: counter and «Дальше ›» sit to the right of the subtitle, not under it */
-@media (min-width: 1180px) and (min-aspect-ratio: 1/1) {
-  .sub__nav {
-    position: absolute;
-    left: calc(100% + 18px);
-    bottom: 0;
-    margin: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-}
 /* ---- action area: options / done row share one cell ----------------------- */
 
 .cine__actions {
-  width: min(100%, 640px);
+  /* wide enough for two columns: a short answer (≤26 characters) stays on one line */
+  width: min(100%, 960px);
   display: grid;
 }
 
@@ -421,14 +457,7 @@ body {
   }
 }
 
-/* ---- wooden plaques: matte, oiled oak; letters burned in -------------------------
-   The grain is the walnut Wood051 map lifted with a flat `screen` tint (no gloss, no
-   highlight). Each plaque gets its own crop of the texture via --wx / --wy (see wood-grain.ts). */
-
-:root {
-  --oak: rgb(140, 98, 56); /* screen-blended over the walnut map: mean ≈ #a9825c, 4.8:1 against --burn */
-  --burn: #1d0e04;
-}
+/* ---- buttons: dark, thin brass frame, tracked capitals; options: lines of a bar menu ------ */
 
 .plaque {
   appearance: none;
@@ -439,48 +468,39 @@ body {
   justify-content: center;
   min-height: 48px;
   min-width: 44px;
-  padding: 11px 18px;
-  border: 1px solid #1a0e06;
-  border-radius: 4px;
-  font: 600 16px/1.25 'Literata', Georgia, 'Times New Roman', serif;
+  padding: 12px 22px;
+  border: 1px solid var(--brass);
+  border-radius: 2px;
+  background: rgba(12, 7, 3, 0.82);
+  color: #e6c88a;
+  font: 600 14px/1.2 'Literata', Georgia, 'Times New Roman', serif;
   text-align: center;
   text-decoration: none;
-  color: var(--burn);
-  /* burned / carved: a thin light rim under every letter */
-  text-shadow: 0 1px 0 rgba(236, 200, 150, 0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
   cursor: pointer;
-  background-color: var(--oak);
-  background-image: var(--wood-tex);
-  background-blend-mode: screen;
-  background-size: 512px 512px;
-  background-repeat: repeat;
-  background-position: var(--wx, 0) var(--wy, 0);
-  box-shadow:
-    inset 0 0 6px rgba(20, 8, 0, 0.35),
-    inset 0 1px 2px rgba(20, 8, 0, 0.25),
-    0 1px 0 #0b0603,
-    0 5px 10px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   transition:
-    box-shadow 140ms ease,
-    filter 140ms ease;
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .plaque[hidden] {
   display: none;
 }
 
-/* warm light on hover */
 .plaque:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: rgba(40, 26, 12, 0.92);
+  color: #f6dfaa;
+  border-color: var(--focus);
 }
 
-/* pressed: pushed into the board, nothing jumps */
+/* pressed: sunk into the table, nothing jumps */
 .plaque:active:not(:disabled) {
-  filter: brightness(1);
-  box-shadow:
-    inset 0 3px 8px rgba(20, 8, 0, 0.6),
-    inset 0 0 6px rgba(20, 8, 0, 0.4),
-    0 1px 0 #0b0603;
+  background: rgba(6, 3, 1, 0.95);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
 .plaque:focus-visible {
@@ -492,20 +512,24 @@ body {
   cursor: default;
 }
 
-.plaque--opt {
-  min-height: 60px;
-  text-wrap: balance;
-}
-
 .plaque--big {
   min-height: 54px;
-  font-size: 18px;
-  padding: 13px 28px;
+  padding: 15px 34px;
+  font-size: 15px;
+  letter-spacing: 0.26em;
 }
 
 .plaque--small {
   min-height: 44px;
   padding: 8px 14px;
+  letter-spacing: 0.1em;
+}
+
+/* the HUD buttons and the small ones keep a plain, readable label */
+.plaque--icon,
+.plaque--how {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .plaque--icon {
@@ -520,33 +544,85 @@ body {
   display: block;
 }
 
-/* wrong choice: darkened and sunk into the board */
-.plaque.is-wrong {
-  filter: brightness(0.62) saturate(0.8);
-  box-shadow:
-    inset 0 3px 8px rgba(20, 8, 0, 0.7),
-    inset 0 0 6px rgba(20, 8, 0, 0.45),
-    0 1px 0 #0b0603;
+/* answer options: numbered lines (I–IV), a thin brass line grows under the one you point at */
+.acts--opts {
+  counter-reset: opt;
 }
 
-.plaque.is-wrong:hover:not(:disabled),
-.plaque.is-wrong:active:not(:disabled) {
-  filter: brightness(0.62) saturate(0.8);
+.plaque--opt {
+  counter-increment: opt;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 46px;
+  padding: 9px 4px;
+  border: 0;
+  border-bottom: 1px solid rgba(201, 161, 90, 0.2);
+  border-radius: 0;
+  background-color: transparent;
+  background-image: linear-gradient(var(--brass), var(--brass));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1px;
+  box-shadow: none;
+  color: #f1e4c8;
+  font: 400 22px/1.25 'Literata', Georgia, 'Times New Roman', serif;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  text-wrap: balance;
+  transition:
+    background-size 260ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
 }
 
-.plaque.is-dim {
-  filter: brightness(0.7) saturate(0.8);
+.plaque--opt::before {
+  content: counter(opt, upper-roman) '.';
+  flex: none;
+  width: 2.5em;
+  color: var(--brass);
+  font-size: 0.78em;
+  letter-spacing: 0.12em;
 }
 
-/* right choice: warm brass glow */
-.plaque.is-right {
-  border-color: var(--brass);
-  box-shadow:
-    inset 0 0 6px rgba(20, 8, 0, 0.35),
-    0 1px 0 #0b0603,
-    0 0 0 1px rgba(224, 185, 108, 0.7),
-    0 0 22px 3px rgba(224, 185, 108, 0.6);
+.plaque--opt:hover:not(:disabled) {
+  background-color: transparent;
+  background-size: 100% 1px;
+  color: #fff;
+  border-color: rgba(201, 161, 90, 0.2);
 }
+
+.plaque--opt:active:not(:disabled) {
+  background-color: rgba(201, 161, 90, 0.08);
+  box-shadow: none;
+}
+
+/* wrong choice: fades out and is crossed out */
+.plaque--opt.is-wrong,
+.plaque--opt.is-wrong:hover:not(:disabled) {
+  opacity: 0.42;
+  text-decoration: line-through;
+  text-decoration-color: var(--brass);
+  background-size: 0% 1px;
+}
+
+.plaque--opt.is-dim {
+  opacity: 0.4;
+}
+
+/* right choice: the line stays lit */
+.plaque--opt.is-right {
+  color: #fff4d6;
+  background-size: 100% 1px;
+}
+
+.plaque--opt.is-right::after {
+  content: '✓';
+  margin-left: 12px;
+  color: var(--brass);
+  font-size: 0.8em;
+}
+
 /* ---- receipt card on the final screen -------------------------------------- */
 
 .receipt-dock {
@@ -614,7 +690,9 @@ body {
     height: 100%;
     max-height: 100dvh;
     display: grid;
-    grid-template-rows: auto min(100vw, 50vh) minmax(0, 1fr);
+    /* hud · picture (takes what the text below leaves, never below ~56% of the width) · text
+       (the text is sized first, the picture gets the rest: the answers are never pushed off-screen) */
+    grid-template-rows: auto minmax(min(48vw, 26vh), 1fr) minmax(0, auto);
     grid-template-columns: 1fr;
   }
 
@@ -669,9 +747,15 @@ body {
     grid-column: 1;
     position: relative;
     inset: auto;
-    width: min(100vw, 50vh);
-    height: min(100vw, 50vh);
-    justify-self: center;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    justify-self: stretch;
+  }
+
+  .stage:not(.is-entrance) .stage__layer img,
+  .stage:not(.is-entrance) .stage__layer video {
+    object-position: 50% 30%;
   }
 
   /* the dark gradient continues from the picture into the text area */
@@ -680,8 +764,8 @@ body {
     grid-row: 2;
     grid-column: 1;
     align-self: end;
-    justify-self: center;
-    width: min(100vw, 50vh);
+    justify-self: stretch;
+    width: 100%;
     height: 72px;
     background: linear-gradient(to bottom, rgba(10, 6, 3, 0), var(--shade));
     pointer-events: none;
@@ -693,7 +777,8 @@ body {
     grid-row: 3;
     grid-column: 1;
     min-height: 0;
-    padding: 4px 14px 28px;
+    padding: 10px 14px 12px;
+    gap: 8px;
     background: var(--shade);
     justify-content: flex-start;
     overflow-x: hidden;
@@ -709,14 +794,6 @@ body {
 
   .stage:not(.is-entrance) .stage__layer--bill {
     z-index: 4;
-  }
-
-  /* stacked capsule so it fits at 320 px */
-  .capsule {
-    flex-direction: column;
-    gap: 4px;
-    border-radius: 18px;
-    padding: 6px 14px 7px;
   }
 
   .plaque--how {
@@ -735,15 +812,37 @@ body {
 
   .cine__sub {
     width: 100%;
+    padding: 2px 6px;
+  }
+
+  /* the keyboard ring stays inside the text area: it is never cut by the scrolling box */
+  .cine__sub:focus-visible {
+    outline-offset: 0;
+  }
+
+  /* the text takes exactly its own height: no empty strip under it */
+  .sub:not(.sub--probe) {
+    min-height: 0;
   }
 
   .acts--opts {
-    gap: 8px;
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
+  /* words are never torn: a word that does not fit moves to the next line whole */
   .plaque--opt {
-    min-height: 56px;
-    padding: 8px 10px;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: 18px;
+    gap: 0;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+
+  .plaque--opt::before {
+    width: 2.1em;
   }
 
   .acts--done,
@@ -755,17 +854,92 @@ body {
     grid-template-columns: 1fr 1fr;
   }
 
+  /* the three buttons under the receipt: «Сохранить» on its own row, the other two side by side */
+  .acts--three {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .acts--three .plaque:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .acts--three .plaque:not(:first-child) {
+    min-height: 48px;
+    padding: 8px 6px;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    text-transform: none;
+  }
+
+  /* the receipt lies on the lower part of the picture, right above the buttons: the screen needs no scrolling */
+  .stage:not(.is-entrance) .cine:has(.receipt-dock) {
+    overflow: visible;
+  }
+
   .receipt-dock {
-    position: static;
-    margin: 0 0 12px;
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 100%;
+    margin: 0 0 8px;
+    width: auto;
     max-width: none;
+    display: flex;
+    justify-content: center;
+  }
+
+  .receipt-live-wrap {
     width: 100%;
     display: flex;
     justify-content: center;
   }
 
+  .receipt-live-wrap .receipt {
+    max-width: 420px;
+    padding: 12px 12px 12px 24px;
+  }
+
+  .receipt-live-wrap .receipt__head {
+    font-size: 18px;
+    margin: 0 0 2px;
+  }
+
+  .receipt-live-wrap .receipt__meta {
+    margin: 0 0 6px;
+    line-height: 1.35;
+  }
+
+  .receipt-live-wrap .receipt__lines p {
+    margin: 0 0 4px;
+    line-height: 1.3;
+  }
+
+  .receipt-live-wrap .receipt__score {
+    margin: 6px 0 4px;
+  }
+
+  .receipt-live-wrap .receipt__foot {
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+
   .cine__actions {
     width: 100%;
+  }
+}
+
+/* small phones: a slightly smaller subtitle keeps the whole story and the four answers on one screen */
+@media (max-width: 360px) {
+  :root {
+    --sub-fs: 19px;
+  }
+}
+
+/* phones: the four answers are four lines, one under another */
+@media (max-width: 420px) {
+  .acts--opts {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -778,17 +952,37 @@ body {
     transition: opacity 200ms ease;
   }
 
-  .stage__layer video {
+  /* the waiting loops stay still; the bill clip is a story beat and plays (the guest can skip it) */
+  .stage__layer:not(.stage__layer--bill) video {
     display: none !important;
   }
 
   .sub .w,
-  .plaque {
+  .plaque,
+  .plaque--opt,
+  .sub__next {
     transition: none;
   }
 
-  .dot.is-fresh .check,
+  .shot.is-fresh .shot__liq,
   .cine__actions .acts {
     animation: none !important;
   }
+}
+
+/* «Пропустить» during the bill clip */
+.stage__skip {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 8;
+}
+
+.stage__skip[hidden] {
+  display: none;
+}
+
+/* the till prints the receipt line by line: every line already has its place, the ink comes later */
+.receipt.is-printing [data-line]:not(.is-printed) {
+  visibility: hidden;
 }

@@ -21,6 +21,7 @@ import {
 import {
   buildReceiptElement,
   downloadBlob,
+  printReceipt,
   renderReceiptPng,
 } from '../lib/receipt-render';
 import {
@@ -32,6 +33,7 @@ import {
 import {
   armResumeOnGesture,
   clink,
+  speak,
   disableSound,
   enableSound,
   onSoundChange,
@@ -39,7 +41,6 @@ import {
   soundIsOn,
 } from '../lib/sound';
 import { sourceById } from '../lib/sources';
-import { watchWoodGrain } from '../lib/wood-grain';
 import { loadSession, resetSession, saveSession } from '../lib/storage';
 import { applyTypographyToSubtree, bindRussianTypography } from '../lib/typography';
 import { renderHowMade } from './how-made';
@@ -52,8 +53,6 @@ type Route =
 
 const BARTENDER = 'Бармен';
 const HINT_LABEL = 'ПОДСКАЗКА';
-const ENTRANCE_LINE = 'Бармен расскажет 4 истории. Угадаешь, что сломалось?';
-
 const ICON_SOUND_ON =
   '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.6L12 5.8v12.4l-4.4-3.7H4z" fill="currentColor"/><path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const ICON_SOUND_OFF =
@@ -190,7 +189,11 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   function startSubtitles(ui: HTMLElement, beats: Beat[], onLast: () => void): void {
     const subHost = ui.querySelector<HTMLElement>('[data-sub]');
     if (!subHost) return;
-    player = playSubtitles(subHost, beats, { reducedMotion: prefersReducedMotion(), onLast });
+    player = playSubtitles(subHost, beats, {
+      reducedMotion: prefersReducedMotion(),
+      onLast,
+      onSpeak: speak,
+    });
     if (focusSubAfterRender) {
       focusSubAfterRender = false;
       subHost.focus({ preventScroll: true });
@@ -251,7 +254,8 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       </div>`;
     showVisual(root, 'entrance');
     bindSound();
-    startSubtitles(ui, [{ label: BARTENDER, text: ENTRANCE_LINE }], () => undefined);
+    // the facade line has no «БАРМЕН» caption
+    startSubtitles(ui, [{ label: '', text: SCENARIO.entranceLine }], () => undefined);
 
     const enter = app.querySelector<HTMLButtonElement>('#btn-enter');
     enter?.addEventListener('click', () => {
@@ -454,8 +458,11 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const data = buildReceiptData(state);
     const el = document.createElement('div');
     el.className = 'receipt-live-wrap';
-    el.append(buildReceiptElement(data));
+    const receipt = buildReceiptElement(data);
+    el.append(receipt);
     dock.replaceChildren(el);
+    // the till prints the receipt line by line
+    printReceipt(receipt, { instant: prefersReducedMotion() });
   }
 
   window.addEventListener('hashchange', render);
@@ -468,7 +475,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     }, 200);
   });
   armResumeOnGesture();
-  watchWoodGrain(app);
   if (!location.hash) location.hash = '#/';
   persist();
   render();

@@ -63,7 +63,50 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
   foot.append(a);
 
   root.append(head, meta, list, score, bartender, foot);
+  for (const line of [head, meta, ...Array.from(list.children), score, bartender, foot]) {
+    line.setAttribute('data-line', '');
+  }
   return root;
+}
+
+export const PRINT_LINE_MS = 380;
+
+/**
+ * Prints the receipt line by line, like a till: every line is laid out from the start (the paper
+ * does not jump) but invisible until its turn. Returns a function that finishes the print at once.
+ */
+export function printReceipt(root: HTMLElement, opts: { instant: boolean }): () => void {
+  const lines = Array.from(root.querySelectorAll<HTMLElement>('[data-line]'));
+  root.dataset.lines = String(lines.length);
+  root.dataset.printed = '0';
+  delete root.dataset.printDone;
+  let n = 0;
+  let timer: number | undefined;
+  const reveal = (k: number) => {
+    for (let i = n; i < k; i += 1) lines[i]?.classList.add('is-printed');
+    n = k;
+    root.dataset.printed = String(n);
+    if (n >= lines.length) root.dataset.printDone = '1';
+  };
+  const finish = () => {
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = undefined;
+    reveal(lines.length);
+  };
+  if (opts.instant) {
+    finish();
+    return finish;
+  }
+  root.classList.add('is-printing');
+  timer = window.setInterval(() => {
+    reveal(n + 1);
+    if (n >= lines.length && timer !== undefined) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+  }, PRINT_LINE_MS);
+  reveal(1);
+  return finish;
 }
 
 async function waitForFonts(): Promise<void> {

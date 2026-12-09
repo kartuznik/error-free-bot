@@ -229,8 +229,21 @@ export function applyStageVisual(
       opts.onBillEnded?.();
     };
 
-    if (reduced || !bWebm) finish();
-    else watchBillClip(billVideo, { onFinish: finish });
+    // The bill is a story beat, not decoration: it plays even with «reduce motion». The guest can skip it.
+    if (!bWebm) finish();
+    else {
+      const skipBtn = root.querySelector<HTMLButtonElement>('[data-bill-skip]');
+      const stopWatching = watchBillClip(billVideo, {
+        onFinish: () => {
+          if (skipBtn) skipBtn.hidden = true;
+          finish();
+        },
+      });
+      if (skipBtn) {
+        skipBtn.hidden = false;
+        skipBtn.onclick = () => stopWatching();
+      }
+    }
   } else if (billWrap && !opts.playBillClip) {
     billWrap.classList.remove('is-on');
     if (billVideo) {
@@ -296,7 +309,7 @@ const BILL_STALL_TICKS = 4;
  * (no progress for ~4 s) or a hard cap all lead to `onFinish`, so the guest never sits
  * on a hidden menu waiting for a video that will not come.
  */
-export function watchBillClip(video: HTMLVideoElement, opts: BillClipOptions): void {
+export function watchBillClip(video: HTMLVideoElement, opts: BillClipOptions): () => void {
   let finished = false;
   let timer = 0;
   const finish = () => {
@@ -329,6 +342,7 @@ export function watchBillClip(video: HTMLVideoElement, opts: BillClipOptions): v
   }, 1000);
 
   void video.play().catch(finish);
+  return finish;
 }
 
 export function stageShellHtml(): string {
@@ -350,6 +364,7 @@ export function stageShellHtml(): string {
           <img data-bill-end alt="" hidden />
         </div>
         <div class="stage__ui" data-stage-ui></div>
+        <button type="button" class="plaque plaque--small stage__skip" data-bill-skip hidden>Пропустить</button>
       </div>
     </div>
   `;

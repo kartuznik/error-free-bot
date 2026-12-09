@@ -3,7 +3,7 @@
  * `enableSound()` is called from a click handler, creates the AudioContext synchronously
  * (so Safari accepts it), and only then lazy-loads the engine chunk and the audio files.
  */
-import type { Engine, Scene } from './audio-engine';
+import type { Engine, Scene, SpeakParams } from './audio-engine';
 
 const KEY = 'botobar:sound';
 
@@ -108,6 +108,11 @@ export function setScene(next: Scene, animate = true): void {
 
 export function clink(): void {
   if (engine && on) engine.clink();
+}
+
+/** The bartender's mumble: one short syllable per revealed subtitle word. */
+export function speak(info: SpeakParams): void {
+  if (engine && on) engine.speak(info);
 }
 
 /**

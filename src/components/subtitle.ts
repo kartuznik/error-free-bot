@@ -10,15 +10,35 @@ export interface SubtitlePlayer {
   destroy(): void;
 }
 
-export const WORD_MS = 35;
-/** A subtitle stays on screen for reading: ~55 ms per character, never under 2.2 s. */
-export const READ_MS_PER_CHAR = 55;
-export const READ_MIN_MS = 2200;
-const TICK_MS = 100;
-const MAX_LINES = 3;
+/** One word is being revealed: the bartender's «mumble» follows it (see sound.ts / audio-engine.ts). */
+export interface SpeakInfo {
+  readonly word: string;
+  /** 0-based position of the word in the phrase and the phrase length in words. */
+  readonly index: number;
+  readonly count: number;
+  /** Punctuation that closes the whole phrase: sets the melody. */
+  readonly ending: '?' | '.' | '!' | '';
+}
+
+/** ~18 words a second: fast enough to read, slow enough for the mumble to stay a mumble. */
+export const WORD_MS = 55;
+/**
+ * A phrase is split only if it does not fit in this many lines. Every text of the scenario fits
+ * (story ≤140 characters is 3 lines on a desktop, 5–6 on a 320 px phone), so a story is always
+ * shown whole: at the answer stage the guest sees all of it, not its last piece.
+ */
+const MAX_LINES = 8;
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function endingOf(text: string): SpeakInfo['ending'] {
+  const m = /([?!.…])["»”)]*\s*$/u.exec(text.trim());
+  if (!m) return '';
+  if (m[1] === '?') return '?';
+  if (m[1] === '!') return '!';
+  return '.';
 }
 
 /** Returns a predicate: does this text stay within MAX_LINES in the live subtitle box? */
@@ -36,13 +56,14 @@ function makeFits(host: HTMLElement): { fits: (s: string) => boolean; done: () =
 }
 
 /**
- * Cinema subtitles: word-by-word reveal, next on click / Space / →.
- * `onLast` fires once the last subtitle is fully shown (answer options appear then).
+ * Cinema subtitles: word-by-word reveal. There is no auto-advance: the guest taps the subtitle,
+ * the «›» under it, or presses Space / →. The last phrase stays on screen until the guest answers;
+ * `onLast` fires once it is fully shown (the answer options appear then).
  */
 export function playSubtitles(
   host: HTMLElement,
   beats: readonly Beat[],
-  opts: { reducedMotion: boolean; onLast: () => void },
+  opts: { reducedMotion: boolean; onLast: () => void; onSpeak?: (info: SpeakInfo) => void },
 ): SubtitlePlayer {
   let destroyed = false;
   let index = 0;
@@ -54,45 +75,10 @@ export function playSubtitles(
   host.innerHTML = `
     <p class="cine__label" data-sub-label></p>
     <p class="sub" data-sub-text aria-live="polite"></p>
-    <div class="sub__nav" data-sub-nav hidden>
-      <span class="sub__pos" data-sub-pos></span>
-      <button type="button" class="plaque plaque--small" data-sub-next>Дальше ›</button>
-    </div>`;
+    <button type="button" class="sub__next" data-sub-next aria-label="Дальше" hidden>›</button>`;
   const labelEl = host.querySelector<HTMLElement>('[data-sub-label]')!;
   const textEl = host.querySelector<HTMLElement>('[data-sub-text]')!;
-  const navEl = host.querySelector<HTMLElement>('[data-sub-nav]')!;
-  const posEl = host.querySelector<HTMLElement>('[data-sub-pos]')!;
   const nextBtn = host.querySelector<HTMLButtonElement>('[data-sub-next]')!;
-
-  // ---- auto-advance: a subtitle is held for reading time, then the next one comes ----
-  let dwellLeft = 0;
-  let dwellTimer: number | undefined;
-  let hovered = false;
-  let focused = false;
-
-  const isPaused = () => hovered || focused || document.hidden;
-
-  function syncPause(): void {
-    if (isPaused()) host.dataset.subPaused = '1';
-    else delete host.dataset.subPaused;
-  }
-
-  function stopDwell(): void {
-    if (dwellTimer !== undefined) window.clearInterval(dwellTimer);
-    dwellTimer = undefined;
-  }
-
-  function startDwell(text: string): void {
-    stopDwell();
-    if (index >= items.length - 1) return; // the last subtitle stays: the options come next
-    dwellLeft = Math.max(READ_MIN_MS, READ_MS_PER_CHAR * text.length);
-    host.dataset.subDwell = String(dwellLeft);
-    dwellTimer = window.setInterval(() => {
-      if (destroyed || revealing || isPaused()) return;
-      dwellLeft -= TICK_MS;
-      if (dwellLeft <= 0) advance();
-    }, TICK_MS);
-  }
 
   function finishReveal(): void {
     if (timer !== undefined) window.clearInterval(timer);
@@ -102,29 +88,23 @@ export function playSubtitles(
     const isLast = index === items.length - 1;
     nextBtn.hidden = isLast;
     if (isLast) {
-      stopDwell();
       host.dataset.subDone = '1';
       if (!lastFired) {
         lastFired = true;
         opts.onLast();
       }
-    } else {
-      startDwell(items[index]!.text);
     }
   }
 
   function show(i: number): void {
     index = i;
     const item = items[i]!;
-    stopDwell();
     host.dataset.subIndex = String(i + 1);
     host.dataset.subCount = String(items.length);
     delete host.dataset.subDone;
-    delete host.dataset.subDwell;
     labelEl.textContent = item.label;
-    navEl.hidden = items.length < 2;
-    posEl.textContent = `${i + 1}/${items.length}`;
-    nextBtn.hidden = i >= items.length - 1; // on the last subtitle the options take over
+    labelEl.hidden = item.label === '';
+    nextBtn.hidden = true; // shown when the phrase is fully revealed
     const words = bindRussianTypography(item.text).split(' ');
     textEl.innerHTML = words
       .map((w) => `<span class="w">${escapeHtml(w)}</span>`)
@@ -135,9 +115,11 @@ export function playSubtitles(
       return;
     }
     const spans = Array.from(textEl.querySelectorAll('.w'));
+    const ending = endingOf(item.text);
     let n = 0;
     timer = window.setInterval(() => {
       spans[n]?.classList.add('on');
+      opts.onSpeak?.({ word: words[n] ?? '', index: n, count: words.length, ending });
       n += 1;
       if (n >= spans.length) finishReveal();
     }, WORD_MS);
@@ -176,35 +158,11 @@ export function playSubtitles(
       back();
     }
   };
-  const onEnter = () => {
-    hovered = true;
-    syncPause();
-  };
-  const onLeave = () => {
-    hovered = false;
-    syncPause();
-  };
-  // programmatic focus after a mouse click must not freeze the story: only keyboard focus pauses
-  const onFocusIn = (ev: FocusEvent) => {
-    const t = ev.target;
-    focused = t instanceof Element && t.matches(':focus-visible');
-    syncPause();
-  };
-  const onFocusOut = () => {
-    focused = false;
-    syncPause();
-  };
-  const onVisibility = () => syncPause();
-  // «Дальше ›» always goes to the next subtitle, even while the current one is still being revealed
+  // «›» always goes to the next phrase, even while the current one is still being revealed
   nextBtn.addEventListener('click', () => {
     if (!destroyed && index < items.length - 1) show(index + 1);
   });
   host.addEventListener('click', onClick);
-  host.addEventListener('pointerenter', onEnter);
-  host.addEventListener('pointerleave', onLeave);
-  host.addEventListener('focusin', onFocusIn);
-  host.addEventListener('focusout', onFocusOut);
-  document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('keydown', onKey);
 
   // Chunking measures real text widths, so wait for the subtitle font first.
@@ -234,13 +192,7 @@ export function playSubtitles(
     destroy() {
       destroyed = true;
       if (timer !== undefined) window.clearInterval(timer);
-      stopDwell();
       host.removeEventListener('click', onClick);
-      host.removeEventListener('pointerenter', onEnter);
-      host.removeEventListener('pointerleave', onLeave);
-      host.removeEventListener('focusin', onFocusIn);
-      host.removeEventListener('focusout', onFocusOut);
-      document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('keydown', onKey);
     },
   };

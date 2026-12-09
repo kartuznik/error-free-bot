@@ -49,7 +49,8 @@ describe('subtitle splitting', () => {
       expect(n).toBeGreaterThanOrEqual(1);
       expect(n).toBeLessThanOrEqual(3);
     }
-    expect(chunkSubtitles(SCENARIO.orders[0]!.story, (s) => s.length <= 180).length).toBeGreaterThanOrEqual(2);
+    // v3 stories are ≤140 characters: one subtitle on a wide screen, two or three on a phone
+    expect(chunkSubtitles(SCENARIO.orders[0]!.story, (s) => s.length <= 90).length).toBeGreaterThanOrEqual(2);
   });
 
   it('a single sentence longer than the budget is cut at clauses, then words', () => {

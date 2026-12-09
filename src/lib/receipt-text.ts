@@ -1,13 +1,33 @@
 import type { ReceiptCaughtIngredient, ReceiptData } from './receipt-types';
 import { RECEIPT_CAUSES, RECONSTRUCTION_NOTE } from './receipt-types';
 
+/** «с первого раза N из 4» — N counts only the orders solved with no mistake at all. */
 export function receiptScoreLine(data: ReceiptData): string {
-  return `${data.firstTryCount} из 4`;
+  return `с первого раза ${data.firstTryCount} из 4`;
+}
+
+export type ReceiptStatus = 'first' | 'second' | 'hint';
+
+export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = {
+  first: '✓ с первого раза',
+  second: 'со второго раза',
+  hint: 'с подсказкой',
+};
+
+/**
+ * Three statuses per order:
+ * - first: no mistakes;
+ * - second: at least one mistake, the hint was never shown (a second wrong pick opens the hint,
+ *   so this means exactly one mistake);
+ * - hint: the hint was shown.
+ */
+export function receiptStatus(item: Pick<ReceiptCaughtIngredient, 'firstTry' | 'withHint'>): ReceiptStatus {
+  if (item.withHint) return 'hint';
+  return item.firstTry ? 'first' : 'second';
 }
 
 export function formatCaughtLine(item: ReceiptCaughtIngredient): string {
-  const mark = item.firstTry ? '✓ с первого раза' : 'с подсказки';
-  return `${item.orderId}. ${item.cause} — ${mark}`;
+  return `${item.orderId}. ${item.cause} — ${RECEIPT_STATUS_LABEL[receiptStatus(item)]}`;
 }
 
 export function receiptLines(data: ReceiptData): string[] {

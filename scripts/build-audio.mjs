@@ -111,30 +111,21 @@ render(
   64,
 );
 
-// door: first 3.6 s (handle, keys, door), short fade out
+// door (v7): a real wooden door opening (LampEight, CC0, first 2.85 s) + the shop-door bell (3bagbrew, CC0)
+// starting 0.35 s later, when the door is already moving. Raw files: _incoming/v7/raw/{door_lampeight,bell_3bagbrew}.mp3
+const RAW7 = join(ROOT, '_incoming', 'v7', 'raw');
 render(
   'door',
-  ['-t', '3.6', '-i', join(RAW, 'door.mp3')],
-  '[0:a]afade=t=out:st=3.2:d=0.4[all]',
+  ['-i', join(RAW7, 'door_lampeight.mp3'), '-i', join(RAW7, 'bell_3bagbrew.mp3')],
+  [
+    '[0:a]atrim=0:2.85,asetpts=PTS-STARTPTS,afade=t=out:st=2.45:d=0.4[d]',
+    '[1:a]atrim=0:3.0,asetpts=PTS-STARTPTS,volume=0.55,adelay=350|350,afade=t=out:st=2.8:d=0.6[b]',
+    '[d][b]amix=inputs=2:duration=longest:normalize=0[all]',
+  ].join(';'),
   'all',
   40,
   64,
 );
-
-// wood texture: Wood051 1K colour map -> 512 px, smallest JPEG quality that stays <= 56 KB
-const woodSrc = join(RAW, 'wood', 'Wood051_1K-JPG_Color.jpg');
-if (existsSync(woodSrc)) {
-  const out = join(UI, 'wood.jpg');
-  for (const q of [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 26, 31]) {
-    ff(['-i', woodSrc, '-vf', 'scale=512:512:flags=lanczos', '-q:v', String(q), '-frames:v', '1', out]);
-    const size = statSync(out).size;
-    if (size <= 56 * 1024) {
-      console.log(`wood.jpg q=${q} ${size} bytes`);
-      break;
-    }
-  }
-}
-
 for (const f of ['rain', 'bar', 'glass', 'door']) {
   for (const ext of ['webm', 'mp3']) {
     console.log(`${f}.${ext}`, statSync(join(AUDIO, `${f}.${ext}`)).size, 'bytes');

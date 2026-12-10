@@ -94,7 +94,8 @@ function fillVideo(
   mp4: string | undefined,
   poster: string,
 ): void {
-  video.poster = poster;
+  if (poster) video.poster = poster;
+  else video.removeAttribute('poster');
   video.replaceChildren();
   if (webm) {
     const s = document.createElement('source');
@@ -211,10 +212,13 @@ export function applyStageVisual(
     const bStill = mobile ? bill.stillM : bill.still1280;
     const bWebm = mobile ? bill.webmM : bill.webm1280;
     const bMp4 = mobile ? bill.mp4M : bill.mp41280;
-    billEnd.src = bStill;
+    // v8: do NOT hang the end-frame as poster or as an <img> over the playing clip —
+    // that was why the guest saw a freeze while currentTime still grew.
+    billEnd.removeAttribute('src');
     billEnd.hidden = true;
+    billVideo.removeAttribute('poster');
     billWrap.classList.add('is-on');
-    fillVideo(billVideo, bWebm, bMp4, bStill);
+    fillVideo(billVideo, bWebm, bMp4, '');
     billVideo.loop = false;
     billVideo.muted = true;
     billVideo.playsInline = true;
@@ -223,10 +227,11 @@ export function applyStageVisual(
     const finish = () => {
       billVideo.pause();
       billVideo.hidden = true;
+      billEnd.src = bStill;
       billEnd.hidden = false;
-      // Hold end frame on bill layer; underlying layers show bill_end too
       if (nextImg) nextImg.src = bStill;
-      opts.onBillEnded?.();
+      // like the G mock: a short beat after the clip, then the paper rises
+      window.setTimeout(() => opts.onBillEnded?.(), prefersReducedMotion() ? 0 : 350);
     };
 
     // The bill is a story beat, not decoration: it plays even with «reduce motion». The guest can skip it.
@@ -239,8 +244,9 @@ export function applyStageVisual(
           finish();
         },
       });
+      // «Пропустить» only under reduced motion; otherwise the clip plays through
       if (skipBtn) {
-        skipBtn.hidden = false;
+        skipBtn.hidden = !prefersReducedMotion();
         skipBtn.onclick = () => stopWatching();
       }
     }
@@ -249,6 +255,11 @@ export function applyStageVisual(
     if (billVideo) {
       billVideo.pause();
       billVideo.hidden = true;
+      billVideo.removeAttribute('poster');
+    }
+    if (billEnd) {
+      billEnd.hidden = true;
+      billEnd.removeAttribute('src');
     }
   }
 }

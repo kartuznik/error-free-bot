@@ -41,7 +41,7 @@ import {
   soundIsOn,
 } from '../lib/sound';
 import { sourceById } from '../lib/sources';
-import { loadSession, resetSession, saveSession } from '../lib/storage';
+import { loadSession, saveSession } from '../lib/storage';
 import { applyTypographyToSubtree, bindRussianTypography } from '../lib/typography';
 import { renderHowMade } from './how-made';
 
@@ -150,14 +150,15 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
   // ----- shared pieces -------------------------------------------------
 
   function soundToggleHtml(): string {
-    return `<button type="button" class="plaque plaque--icon" id="btn-sound" aria-pressed="false" aria-label="Включить звук">${ICON_SOUND_OFF}</button>`;
+    return `<button type="button" class="plaque plaque--icon" id="btn-sound" aria-pressed="false" aria-label="Выключить звук">${ICON_SOUND_ON}</button>`;
   }
 
   function hudHtml(capsule: string): string {
+    // sound sits next to «Как это сделано» on every screen (v8)
     return `<div class="hud">
-      <div class="hud__l">${soundToggleHtml()}</div>
+      <div class="hud__l"></div>
       <div class="hud__c">${capsule}</div>
-      <div class="hud__r"><a class="plaque plaque--how" href="#/how" aria-label="Как это сделано"><span class="how__txt">${t('Как это сделано')}</span><span class="how__q" aria-hidden="true">?</span></a></div>
+      <div class="hud__r">${soundToggleHtml()}<a class="plaque plaque--how" href="#/how" aria-label="Как это сделано"><span class="how__txt">${t('Как это сделано')}</span><span class="how__q" aria-hidden="true">?</span></a></div>
     </div>`;
   }
 
@@ -169,8 +170,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       btn.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук');
       btn.innerHTML = on ? ICON_SOUND_ON : ICON_SOUND_OFF;
     }
-    const big = app.querySelector<HTMLElement>('#btn-sound-big');
-    if (big) big.hidden = on;
   }
 
   function bindSound(): void {
@@ -180,10 +179,17 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       if (soundIsOn()) disableSound();
       else void enableSound();
     });
-    app.querySelector('#btn-sound-big')?.addEventListener('click', () => {
-      void enableSound();
-    });
     refreshSoundUi();
+  }
+
+  /** Sticky underline: the last hovered option keeps the line until another is hovered. */
+  function bindOptionHover(ui: HTMLElement): void {
+    const opts = ui.querySelectorAll<HTMLElement>('[data-opt]');
+    opts.forEach((btn) => {
+      btn.addEventListener('pointerenter', () => {
+        opts.forEach((o) => o.classList.toggle('is-hot', o === btn));
+      });
+    });
   }
 
   function startSubtitles(ui: HTMLElement, beats: Beat[], onLast: () => void): void {
@@ -209,8 +215,9 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
 
     let route = parseRoute(location.hash);
     if (route.name === 'how') {
-      app.innerHTML = `<div class="how-wrap">${renderHowMade()}</div>`;
+      app.innerHTML = `<div class="how-wrap" data-how-root>${renderHowMade()}</div>`;
       applyTypographyToSubtree(app);
+      bindHowTheme(app.querySelector('[data-how-root]')!);
       return;
     }
 
@@ -246,9 +253,8 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       <div class="cine">
         <div class="cine__sub" data-sub tabindex="-1"></div>
         <div class="cine__actions" data-actions data-mode="done">
-          <div class="acts acts--done acts--entrance">
+          <div class="acts acts--done acts--single">
             ${plaqueButton('btn-enter', 'Войти', 'plaque--big')}
-            ${plaqueButton('btn-sound-big', '🔊 Включить звук')}
           </div>
         </div>
       </div>`;
@@ -260,6 +266,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const enter = app.querySelector<HTMLButtonElement>('#btn-enter');
     enter?.addEventListener('click', () => {
       enter.disabled = true;
+      void enableSound(); // first gesture: browsers allow audio from here
       setScene('bar', true); // door creak + the rain moves behind the wall
       playEntranceTransition(root, () => {
         inBar = true;
@@ -352,6 +359,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     startSubtitles(ui, orderBeats(orderId), () => {
       actions.dataset.mode = p.solved ? 'done' : 'opts';
     });
+    bindOptionHover(ui);
 
     ui.querySelectorAll<HTMLButtonElement>('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -394,12 +402,11 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
         ${played ? '<div class="receipt-dock" id="live-receipt"></div>' : ''}
         <div class="cine__sub" data-sub tabindex="-1"></div>
         <div class="cine__actions" data-actions data-mode="${played ? 'done' : 'wait'}">
-          <div class="acts acts--done ${played ? 'acts--three' : ''}">
+          <div class="acts acts--done ${played ? 'acts--receipt' : ''}">
             ${
               played
-                ? `${plaqueButton('btn-png', 'Сохранить чек (PNG)')}
-                   ${plaqueButton('btn-efim', 'Написать Ефиму')}
-                   ${plaqueButton('btn-reset', 'Начать смену заново')}`
+                ? `${plaqueButton('btn-share', 'Поделиться чеком')}
+                   ${plaqueButton('btn-efim', 'Написать Ефиму')}`
                 : plaqueButton('btn-bill', SCENARIO.billButton, 'plaque--big')
             }
           </div>
@@ -417,7 +424,8 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       ui.querySelector<HTMLButtonElement>('#btn-bill')?.addEventListener('click', (ev) => {
         (ev.currentTarget as HTMLButtonElement).disabled = true; // one click, one bill
         root.classList.add('is-bill-playing');
-        applyStageVisual(root, 'bill', {
+        // keep the wiping-glass layer underneath; the bill clip plays on its own layer (no end-frame poster)
+        applyStageVisual(root, 'final', {
           playBillClip: true,
           onBillEnded: () => {
             state = { ...state, billPlayed: true };
@@ -430,7 +438,7 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     }
 
     mountLiveReceipt();
-    ui.querySelector('#btn-png')?.addEventListener('click', async () => {
+    ui.querySelector('#btn-share')?.addEventListener('click', async () => {
       const data = buildReceiptData(state);
       const result = await renderReceiptPng(data, host);
       downloadBlob(result.blob, result.filename);
@@ -445,11 +453,6 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
       if (copied.ok) showStatusToast(toastRoot, 'Текст скопирован');
       window.open('https://t.me/kartuznik', '_blank', 'noopener,noreferrer');
     });
-    ui.querySelector('#btn-reset')?.addEventListener('click', () => {
-      state = resetSession();
-      listening = true; // a new shift: the bartender waits for the guest again
-      go('#/order/1');
-    });
   }
 
   function mountLiveReceipt(): void {
@@ -461,8 +464,40 @@ export function mountApp(app: HTMLElement, toastRoot: HTMLElement): void {
     const receipt = buildReceiptElement(data);
     el.append(receipt);
     dock.replaceChildren(el);
-    // the till prints the receipt line by line
-    printReceipt(receipt, { instant: prefersReducedMotion() });
+    if (prefersReducedMotion()) {
+      printReceipt(receipt, { instant: true });
+      receipt.classList.add('is-risen');
+    } else {
+      receipt.classList.add('is-rising');
+      printReceipt(receipt, { instant: false });
+      window.setTimeout(() => receipt.classList.add('is-risen'), 50);
+    }
+  }
+
+  function bindHowTheme(root: HTMLElement): void {
+    const KEY = 'botobar:how-theme';
+    const apply = (mode: string) => {
+      root.dataset.theme = mode;
+      try {
+        window.localStorage.setItem(KEY, mode);
+      } catch {
+        /* ignore */
+      }
+      root.querySelectorAll<HTMLButtonElement>('[data-theme-pick]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.themePick === mode));
+      });
+    };
+    let mode = 'system';
+    try {
+      mode = window.localStorage.getItem(KEY) || 'system';
+    } catch {
+      mode = 'system';
+    }
+    if (!['light', 'dark', 'system'].includes(mode)) mode = 'system';
+    apply(mode);
+    root.querySelectorAll<HTMLButtonElement>('[data-theme-pick]').forEach((b) => {
+      b.addEventListener('click', () => apply(b.dataset.themePick || 'system'));
+    });
   }
 
   window.addEventListener('hashchange', render);

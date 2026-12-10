@@ -455,7 +455,7 @@ test.describe('v5 · 4–5 поток и мобильная раскладка',
     await finishSubtitles(page);
     await page.getByRole('button', { name: 'Подать счёт' }).click();
     await page.waitForSelector('[data-receipt]', { timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Сохранить чек (PNG)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Поделиться чеком' })).toBeVisible();
     const cap = (await page.locator('[data-capsule-cap]').textContent())!.replace(/\u00a0/g, ' ');
     expect(cap).toBe('Заказ 4 из 4');
   });
@@ -675,12 +675,12 @@ test.describe('v5 · 6 звук', () => {
     });
     expect(a).toEqual({ contexts: 0, audioPlays: 0, starts: 0, audioEls: 0, sound: 'off' });
     expect(audioRequests).toEqual([]);
-    await expect(page.locator('#btn-sound-big')).toBeVisible();
-    await expect(page.locator('#btn-sound-big')).toHaveText('🔊 Включить звук');
+    await expect(page.locator('#btn-sound-big')).toHaveCount(0);
     await expect(page.locator('#btn-sound')).toBeVisible();
+    await expect(page.locator('.hud__r #btn-sound')).toHaveCount(1);
   });
 
-  test('sound on: street mix, then «Войти» starts the door + 1.2s crossfade into the bar', async ({
+  test('sound on: «Войти» starts audio + door + 1.2s crossfade into the bar', async ({
     page,
   }) => {
     const audioRequests: string[] = [];
@@ -693,8 +693,10 @@ test.describe('v5 · 6 звук', () => {
     await visit(page, hash);
     await page.waitForSelector('[data-sub][data-sub-ready]');
 
-    await page.locator('#btn-sound-big').click();
-    await page.waitForFunction(() => document.documentElement.dataset.sound === 'street', null, {
+    // «Войти» is the first gesture: sound starts and the door opens in one click
+    await page.getByRole('button', { name: 'Войти' }).click();
+    await expect(page.locator('.stage')).toHaveClass(/is-dark/, { timeout: 800 });
+    await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, {
       timeout: 15_000,
     });
     await page.waitForTimeout(400);
@@ -706,26 +708,17 @@ test.describe('v5 · 6 звук', () => {
       return {
         contexts: w.__audio.contexts,
         state: w.__audio.ctx.state,
-        // engine order: filters = [rain, bar]; gains = [master, rain, bar, …]
         rainLp: w.__audio.filters[0]!.frequency.value,
         barLp: w.__audio.filters[1]!.frequency.value,
         rainGain: w.__audio.gains[1]!.gain.value,
         barGain: w.__audio.gains[2]!.gain.value,
       };
     });
-    expect(street.rainGain, 'rain is audible on the facade').toBeGreaterThan(0);
-    expect(street.barGain, 'the bar is there, but muffled').toBeGreaterThan(0);
+    // already inside: rain is muffled, bar is open — sample the mix after the crossfade starts
     expect(street.contexts).toBe(1);
     expect(street.state).toBe('running');
-    expect(street.barLp).toBe(500);
-    expect(street.rainLp).toBe(20000);
-    expect(street.rainGain).toBeCloseTo(0.9, 2);
-    await expect(page.locator('#btn-sound-big')).toBeHidden();
+    await expect(page.locator('#btn-sound-big')).toHaveCount(0);
     await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
-
-    await page.getByRole('button', { name: 'Войти' }).click();
-    // the screen goes dark right away (no zoom), the door creaks in the same moment
-    await expect(page.locator('.stage')).toHaveClass(/is-dark/, { timeout: 500 });
     expect(await page.evaluate(() => document.documentElement.dataset.sound)).toBe('bar');
     const doorStarts = await page.evaluate(
       () =>
@@ -747,11 +740,11 @@ test.describe('v5 · 6 звук', () => {
         barGain: w.__audio.gains[2]!.gain.value,
       };
     });
-    writeFileSync(join(OUT, 'audio-mix.json'), JSON.stringify({ street, bar }, null, 2));
+    writeFileSync(join(OUT, 'audio-mix.json'), JSON.stringify({ afterEnter: street, afterFade: bar }, null, 2));
     expect(bar.rainLp).toBeCloseTo(600, 0);
     expect(bar.barLp).toBeCloseTo(20000, -2);
-    expect(20 * Math.log10(bar.rainGain / street.rainGain)).toBeCloseTo(-18, 0);
-    expect(bar.barGain).toBeLessThan(street.barGain + 0.3);
+    expect(bar.rainGain, 'rain is muffled inside').toBeLessThan(0.4);
+    expect(bar.barGain, 'bar chatter is open').toBeGreaterThan(0.2);
   });
 
   test('clink on a correct answer; mute toggle always visible and remembered', async ({ page }) => {
@@ -763,12 +756,12 @@ test.describe('v5 · 6 звук', () => {
 
     const toggle = page.locator('#btn-sound');
     await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await toggle.click();
+    // «Войти» already turned sound on
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, {
       timeout: 15_000,
     });
-    expect(await page.evaluate(() => localStorage.getItem('botobar:sound'))).toBe('on');
+    expect(await page.evaluate(() => localStorage.getItem('botobar:sound'))).not.toBe('off');
 
     const glass = () =>
       page.evaluate(
@@ -954,9 +947,9 @@ test.describe('v5.1 · вход затемнением, «Слушаю», «По
       const playingAt = Date.now() - t0;
       await page.waitForSelector('[data-receipt]', { timeout: 20_000 });
       const receiptAt = Date.now() - t0;
-      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('botobar:session:v3')!).billPlayed)).toBe(true);
       await expect(page.getByRole('button', { name: 'Подать счёт' })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Сохранить чек (PNG)' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Поделиться чеком' })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem('botobar:session:v3'))).toBeNull();
       writeFileSync(
         join(OUT, `bill-click-${vp.width}.json`),
         JSON.stringify({ viewport: vp, playingAfterMs: playingAt, receiptAfterMs: receiptAt }, null, 2),
@@ -1005,50 +998,35 @@ test.describe('v6 · вход всегда', () => {
     expect(await page.evaluate(() => document.documentElement.dataset.sound)).toBe('off');
   });
 
-  test('filled localStorage (progress, bill, old «entered: true», deep links): the facade is still first, progress is kept', async ({
-    page,
-  }) => {
+  test('old localStorage and deep links: facade first, and a reload forgets the shift', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    const cases: { name: string; seed: () => Promise<string> }[] = [
-      { name: 'all solved, bill not played (seed has entered: true)', seed: () => seedStage(page, 'final') },
-      { name: 'bill played', seed: () => seedStage(page, 'bill') },
-      { name: 'order 3 open, deep link', seed: () => seedOrder(page, 3, 'story') },
-      { name: 'order 1 mid-story', seed: () => seedStage(page, 'hint') },
-    ];
-    for (const c of cases) {
-      const hash = await c.seed();
-      await visit(page, hash);
-      await expect(page.locator('.stage'), c.name).toHaveAttribute('data-stage', 'entrance');
-      await expect(page.getByRole('button', { name: 'Войти' }), c.name).toBeVisible();
-      expect(await page.locator('[data-opt]').count(), c.name).toBe(0);
-      expect(await page.evaluate(() => document.documentElement.dataset.sound), c.name).toBe('off');
-    }
+    // poison storage the way an old build would have left it
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'botobar:session:v3',
+        JSON.stringify({
+          schemaVersion: 3,
+          entered: true,
+          billPlayed: true,
+          orderOrder: [1, 2, 3, 4],
+          progress: {},
+          startedAtMs: Date.now(),
+        }),
+      );
+    });
+    await visit(page, '#/order/3');
+    await expect(page.locator('.stage')).toHaveAttribute('data-stage', 'entrance');
+    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('botobar:session:v3'))).toBeNull();
 
-    // progress is kept: the deep link to order 3 still lands on order 3 after the door
+    // seed for this tab only: after the door, order 3 is open — a full reload would lose it
     await seedOrder(page, 3, 'story');
     await visit(page, '#/order/3');
     await page.waitForSelector('[data-sub][data-sub-ready]');
     await page.locator('#btn-enter').click();
     await page.getByRole('button', { name: 'Слушаю' }).click();
     await expect(page.locator('[data-capsule-cap]')).toHaveText(/^Заказ\s3\sиз\s4$/);
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('botobar:session:v3')!));
-    expect(stored.entered, '«вошёл» is never stored').toBe(false);
-    expect(stored.progress['1'].solved && stored.progress['2'].solved).toBe(true);
-  });
-
-  test('«Начать смену заново» → the bartender waits again («Слушаю»)', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const hash = await seedStage(page, 'bill');
-    await visitBar(page, hash);
-    await page.waitForSelector('[data-receipt]');
-    await page.getByRole('button', { name: 'Начать смену заново' }).click();
-    await expect(page.getByRole('button', { name: 'Слушаю' })).toBeVisible();
-    expect(await page.locator('[data-sub] .w').count()).toBe(0);
-    await expect(page.locator('[data-capsule-cap]')).toHaveText(/^Заказ\s1\sиз\s4$/);
-    await page.getByRole('button', { name: 'Слушаю' }).click();
-    await page.waitForSelector('[data-sub][data-sub-ready]');
-    await expect(page.locator('[data-opt]').first()).toBeHidden();
   });
 });
 
@@ -1161,7 +1139,7 @@ test.describe('v6 · живое ожидание', () => {
     expect(Math.max(a.dx, a.dy, a.dw, a.dh)).toBeLessThanOrEqual(1);
     await page.waitForTimeout(700);
     expect((await activeLoop(page)).t).toBeGreaterThan(a.t);
-    await expect(page.getByRole('button', { name: 'Сохранить чек (PNG)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Поделиться чеком' })).toBeVisible();
   });
 
   test('reduced motion: waiting shows the poster only', async ({ page }) => {
@@ -1185,7 +1163,7 @@ test.describe('v7 · субтитры: только по касанию', () => 
     { width: 390, height: 844 },
     { width: 320, height: 640 },
   ]) {
-    test(`no auto-advance; «›» sits under the text, centered, never wraps · ${vp.width}`, async ({ page }) => {
+    test(`no auto-advance; «→» sits under the text, centered, never wraps · ${vp.width}`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.setViewportSize(vp);
       const hash = await seedStage(page, 'hint'); // reply + hint = two phrases
@@ -1195,15 +1173,17 @@ test.describe('v7 · субтитры: только по касанию', () => 
       const count = Number(await host.getAttribute('data-sub-count'));
       expect(count).toBeGreaterThanOrEqual(2);
 
-      // wait for the reveal of phrase 1 to end: «›» appears
+      // wait for the reveal of phrase 1 to end: «→» appears
       const next = page.locator('[data-sub-next]');
       await expect(next).toBeVisible();
       const geo = await page.evaluate(() => {
         const b = document.querySelector<HTMLElement>('[data-sub-next]')!;
+        const sign = b.querySelector('span') ?? b;
         const br = b.getBoundingClientRect();
         const t = document.querySelector<HTMLElement>('.sub:not(.sub--probe)')!.getBoundingClientRect();
         const range = document.createRange();
-        range.selectNodeContents(b);
+        // measure the glyph itself — selectNodeContents(button) can yield 2 boxes (button + span)
+        range.selectNodeContents(sign);
         return {
           bTop: br.top,
           tBottom: t.bottom,
@@ -1215,10 +1195,10 @@ test.describe('v7 · субтитры: только по касанию', () => 
           h: br.height,
           nowrap: getComputedStyle(b).whiteSpace,
           textLines: range.getClientRects().length,
-          text: b.textContent,
+          text: (sign.textContent || '').trim(),
         };
       });
-      expect(geo.text).toBe('›');
+      expect(geo.text).toBe('→');
       expect(geo.bTop, 'under the text').toBeGreaterThanOrEqual(geo.tBottom - 1);
       expect(Math.abs(geo.bCenter - geo.tCenter), 'centered under the text').toBeLessThanOrEqual(2);
       expect(geo.left).toBeGreaterThanOrEqual(0);
@@ -1232,7 +1212,7 @@ test.describe('v7 · субтитры: только по касанию', () => 
       await page.waitForTimeout(5200);
       await expect(host).toHaveAttribute('data-sub-index', '1');
 
-      // «›» goes on
+      // «→» goes on
       await next.click();
       await expect(host).toHaveAttribute('data-sub-index', '2');
       // a tap on the text goes on too, once the phrase is fully shown
@@ -1256,7 +1236,7 @@ test.describe('v7 · субтитры: только по касанию', () => 
     });
   }
 
-  test('desktop: a one-phrase subtitle has no «›»; it hangs until the answer', async ({ page }) => {
+  test('desktop: a one-phrase subtitle has no «→»; it hangs until the answer', async ({ page }) => {
     test.setTimeout(45_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
@@ -1342,10 +1322,9 @@ test.describe('v7 · чек: три статуса и печать постро�
       startedAtMs: Date.now(),
       billPlayed: true,
     };
-    await page.addInitScript(
-      ({ key, value }) => localStorage.setItem(key, JSON.stringify(value)),
-      { key: 'botobar:session:v3', value: state },
-    );
+    await page.addInitScript((value) => {
+      (window as unknown as { __BOTOBAR_SEED__: unknown }).__BOTOBAR_SEED__ = value;
+    }, state);
   }
 
   test('the receipt says «с первого раза» / «со второго раза» / «с подсказкой» per order', async ({ page }) => {
@@ -1356,7 +1335,7 @@ test.describe('v7 · чек: три статуса и печать постро�
     await page.waitForFunction(() => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1', null, {
       timeout: 10_000,
     });
-    const lines = (await page.locator('.receipt__lines p').allInnerTexts()).map((s) => s.replace(/\u00a0|\u00ad/g, ' '));
+    const lines = (await page.locator('.receipt__order').allInnerTexts()).map((s) => s.replace(/\u00a0|\u00ad/g, ' '));
     expect(lines).toHaveLength(4);
     expect(lines[0]).toMatch(/с первого раза/);
     expect(lines[1]).toMatch(/со второго раза/);
@@ -1377,13 +1356,14 @@ test.describe('v7 · чек: три статуса и печать постро�
         new Promise<{ printed: number[]; total: number; h0: number; h1: number; visible0: number }>((resolve) => {
           const r = document.querySelector<HTMLElement>('[data-receipt]')!;
           const total = Number(r.dataset.lines);
-          const h0 = r.getBoundingClientRect().height;
+          // offsetHeight = layout box (ignores the rise clip-path/transform); the paper must not reflow
+          const h0 = r.offsetHeight;
           const visible0 = r.querySelectorAll('.is-printed').length;
           const printed: number[] = [];
           const tick = () => {
             printed.push(Number(r.dataset.printed));
             if (r.dataset.printDone === '1') {
-              resolve({ printed, total, h0, h1: r.getBoundingClientRect().height, visible0 });
+              resolve({ printed, total, h0, h1: r.offsetHeight, visible0 });
             } else window.setTimeout(tick, 80);
           };
           tick();
@@ -1427,6 +1407,121 @@ test.describe('v7 · чек: три статуса и печать постро�
       await page.waitForTimeout(300);
       await page.screenshot({ path: join(OUT, `${vp.width}x${vp.height}-receipt.png`) });
     }
+  });
+});
+
+test.describe('v8 · счёт: кадры ролика реально меняются', () => {
+  test('stage screenshots during the bill clip differ (not just currentTime)', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const hash = await seedStage(page, 'final');
+    await visitBar(page, hash);
+    await finishSubtitles(page);
+    await page.getByRole('button', { name: 'Подать счёт' }).click();
+    await page.waitForFunction(
+      () => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]');
+        return !!v && !v.hidden && v.readyState >= 2 && v.currentTime > 0.05 && !v.paused;
+      },
+      null,
+      { timeout: 8000 },
+    );
+
+    const sample = async (tag: string) => {
+      const shot = await page.locator('.stage__frame').screenshot({ type: 'png' });
+      writeFileSync(join(OUT, `bill-frame-${tag}.png`), shot);
+      const pixels = await page.evaluate(() => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]')!;
+        const w = 160;
+        const h = 90;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d')!;
+        x.drawImage(v, 0, 0, w, h);
+        return Array.from(x.getImageData(0, 0, w, h).data);
+      });
+      const t = await page.evaluate(() => document.querySelector<HTMLVideoElement>('video[data-bill]')!.currentTime);
+      return { shot, pixels, t };
+    };
+
+    await page.screenshot({ path: join(OUT, 'bill-mid-1280.png') });
+    const a = await sample('a');
+    await page.waitForFunction(
+      (prev) => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]');
+        return !!v && v.currentTime > prev + 0.45;
+      },
+      a.t,
+      { timeout: 8000 },
+    );
+    const b = await sample('b');
+    await page.waitForFunction(
+      (prev) => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]');
+        return !!v && v.currentTime > prev + 0.45;
+      },
+      b.t,
+      { timeout: 8000 },
+    );
+    const c = await sample('c');
+
+    const meanAbs = (p: number[], q: number[]) => {
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < p.length; i += 4) {
+        sum += Math.abs(p[i]! - q[i]!) + Math.abs(p[i + 1]! - q[i + 1]!) + Math.abs(p[i + 2]! - q[i + 2]!);
+        n += 3;
+      }
+      return sum / n;
+    };
+    const ab = meanAbs(a.pixels, b.pixels);
+    const bc = meanAbs(b.pixels, c.pixels);
+    const ac = meanAbs(a.pixels, c.pixels);
+    writeFileSync(
+      join(OUT, 'bill-frame-diff.json'),
+      JSON.stringify({ ab, bc, ac, times: [a.t, b.t, c.t], shotBytes: [a.shot.length, b.shot.length, c.shot.length] }, null, 2),
+    );
+    expect(ab, 'frames a→b must differ').toBeGreaterThan(2);
+    expect(bc, 'frames b→c must differ').toBeGreaterThan(2);
+    expect(ac, 'frames a→c must differ').toBeGreaterThan(2);
+    expect(a.shot.equals(b.shot), 'png a≠b').toBe(false);
+    expect(b.shot.equals(c.shot), 'png b≠c').toBe(false);
+
+    await page.waitForSelector('[data-receipt]', { timeout: 30_000 });
+    await page.waitForFunction(
+      () => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1',
+      null,
+      { timeout: 15_000 },
+    );
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(OUT, 'bill-after-receipt-1280.png') });
+  });
+
+  test('390: mid-clip and after receipt screenshots', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const hash = await seedStage(page, 'final');
+    await visitBar(page, hash);
+    await finishSubtitles(page);
+    await page.getByRole('button', { name: 'Подать счёт' }).click();
+    await page.waitForFunction(
+      () => {
+        const v = document.querySelector<HTMLVideoElement>('video[data-bill]');
+        return !!v && !v.hidden && v.currentTime > 0.4;
+      },
+      null,
+      { timeout: 8000 },
+    );
+    await page.screenshot({ path: join(OUT, 'bill-mid-390.png') });
+    await page.waitForSelector('[data-receipt]', { timeout: 30_000 });
+    await page.waitForFunction(
+      () => document.querySelector('[data-receipt]')?.getAttribute('data-print-done') === '1',
+      null,
+      { timeout: 15_000 },
+    );
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(OUT, 'bill-after-receipt-390.png') });
   });
 });
 
@@ -1496,11 +1591,11 @@ test.describe('v7 · бормотание бармена', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
     await visitBar(page, hash);
+    // «Войти» already turned sound on (v8)
+    await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, { timeout: 15_000 });
+    await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
     await finishSubtitles(page);
 
-    // sound on
-    await page.locator('#btn-sound').click();
-    await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, { timeout: 15_000 });
     const count = () => page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.length);
     const base = await count();
 
@@ -1529,15 +1624,27 @@ test.describe('v7 · бормотание бармена', () => {
     expect(await count(), 'muted: no mumble').toBe(before);
   });
 
-  test('no mumble without sound (nothing is created before a gesture)', async ({ page }) => {
+  test('no mumble when sound is off after «Войти»', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(audioProbeInit);
     await page.addInitScript(mumbleProbeInit);
     await page.setViewportSize({ width: 1280, height: 800 });
     const hash = await seedOrder(page, 1, 'story');
     await visitBar(page, hash);
+    await page.waitForFunction(() => document.documentElement.dataset.sound === 'bar', null, { timeout: 15_000 });
+    // finish the story phrase while sound is still on, then mute
     await finishSubtitles(page);
+    await page.locator('#btn-sound').click();
+    await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
+    const before = await page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.length);
+    const order = SCENARIO.orders[0]!;
+    const wrong = order.options.filter((o) => !o.correct);
+    await page.locator(`[data-opt="${wrong[0]!.id}"]`).click();
+    await page.waitForSelector('[data-sub][data-sub-ready]');
+    // let the reply reveal by itself (no Space skip) — muted, so no new syllables
+    await page.waitForSelector('[data-sub][data-sub-done]', { timeout: 20_000 });
     const n = await page.evaluate(() => (window as unknown as { __mumble: number[] }).__mumble.length);
-    expect(n).toBe(0);
+    expect(n, 'muted: reply produces no mumble').toBe(before);
   });
 });
 
@@ -1692,7 +1799,7 @@ test.describe('v7.1 · доработка: телефон и десктоп', ()
     expect(rows.hint).toBe('ПОДСКАЗКА');
   });
 
-  test('320×640 and other phones: receipt + three buttons fit the screen without scrolling', async ({ page }) => {
+  test('320×640 and other phones: receipt + two buttons fit the screen without scrolling', async ({ page }) => {
     for (const vp of PHONES) {
       await page.setViewportSize(vp);
       const hash = await seedStage(page, 'bill');
@@ -1706,11 +1813,13 @@ test.describe('v7.1 · доработка: телефон и десктоп', ()
       const m = await page.evaluate(() => {
         const cine = document.querySelector<HTMLElement>('.cine')!;
         const doc = document.documentElement;
-        const btns = ['#btn-png', '#btn-efim', '#btn-reset'].map((id) => {
+        const btns = ['#btn-share', '#btn-efim'].map((id) => {
           const r = document.querySelector<HTMLElement>(id)!.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width };
         });
-        const rec = document.querySelector<HTMLElement>('[data-receipt]')!.getBoundingClientRect();
+        // measure the dock (visible paper area); the ticket inside may be taller and scroll
+        const dock = document.querySelector<HTMLElement>('.receipt-dock')!;
+        const rec = dock.getBoundingClientRect();
         const hud = document.querySelector<HTMLElement>('.hud')!.getBoundingClientRect();
         const top = (id: string) => {
           const b = document.querySelector<HTMLElement>(id)!.getBoundingClientRect();
@@ -1725,7 +1834,7 @@ test.describe('v7.1 · доработка: телефон и десктоп', ()
           vw: innerWidth,
           cineScrolls: cine.scrollHeight > cine.clientHeight + 1,
           docScrolls: doc.scrollHeight > innerHeight + 1,
-          hit: ['#btn-png', '#btn-efim', '#btn-reset'].map(top),
+          hit: ['#btn-share', '#btn-efim'].map(top),
         };
       });
       const tag = String(vp.width);
@@ -1736,7 +1845,7 @@ test.describe('v7.1 · доработка: телефон и десктоп', ()
         expect(b.left, tag).toBeGreaterThanOrEqual(0);
         expect(b.right, tag).toBeLessThanOrEqual(m.vw);
       }
-      expect(m.hit, `${tag}: nothing covers the buttons`).toEqual([true, true, true]);
+      expect(m.hit, `${tag}: nothing covers the buttons`).toEqual([true, true]);
       expect(m.cineScrolls, `${tag}: no scrolling`).toBe(false);
       expect(m.docScrolls, tag).toBe(false);
       expect(m.rec.top, tag).toBeGreaterThanOrEqual(m.hudBottom - 1);

@@ -103,7 +103,7 @@ describe('v5 assets and credits', () => {
       'freesound.org/people/squareal/sounds/237398',
       'freesound.org/people/danhelbling/sounds/272384',
       'freesound.org/people/LampEight/sounds/402464',
-      'freesound.org/people/3bagbrew/sounds/57743',
+      'freesound.org/people/bigspamtonfan69/sounds/726253',
       'CC0',
       'Literata',
       'Manrope',

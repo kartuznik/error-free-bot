@@ -5,6 +5,11 @@ export function renderHowMade(): string {
     <header class="topbar">
       <a href="#/">← Ботобар</a>
       <span>Как это сделано</span>
+      <div class="how-theme" role="group" aria-label="Тема страницы">
+        <button type="button" data-theme-pick="light" aria-pressed="false">Светлая</button>
+        <button type="button" data-theme-pick="dark" aria-pressed="false">Тёмная</button>
+        <button type="button" data-theme-pick="system" aria-pressed="true">Системная</button>
+      </div>
     </header>
 
     <h1>Как это сделано</h1>
@@ -69,7 +74,7 @@ export function renderHowMade(): string {
     <p>Refero/Mobbin — попытка без подписки. Иных MCP в сборке сайта нет.</p>
 
     <h3>Хостинг, база данных и сервисы</h3>
-    <p>GitHub Pages. Базы нет; прогресс в localStorage.</p>
+    <p>GitHub Pages. Базы нет; прогресс смены в памяти вкладки, после обновления — снова вход.</p>
 
     <h3>Почему такой стек</h3>
     <p>Нужен нулевой backend и предсказуемый деплой. Статика, тесты в CI до публикации, чек рисуется в браузере. Платных сервисов нет.</p>

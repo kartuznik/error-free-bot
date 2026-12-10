@@ -57,7 +57,7 @@ function makeFits(host: HTMLElement): { fits: (s: string) => boolean; done: () =
 
 /**
  * Cinema subtitles: word-by-word reveal. There is no auto-advance: the guest taps the subtitle,
- * the «›» under it, or presses Space / →. The last phrase stays on screen until the guest answers;
+ * the «→» under it, or presses Space / →. The last phrase stays on screen until the guest answers;
  * `onLast` fires once it is fully shown (the answer options appear then).
  */
 export function playSubtitles(
@@ -75,7 +75,7 @@ export function playSubtitles(
   host.innerHTML = `
     <p class="cine__label" data-sub-label></p>
     <p class="sub" data-sub-text aria-live="polite"></p>
-    <button type="button" class="sub__next" data-sub-next aria-label="Дальше" hidden>›</button>`;
+    <button type="button" class="sub__next" data-sub-next aria-label="Дальше" hidden><span aria-hidden="true">→</span></button>`;
   const labelEl = host.querySelector<HTMLElement>('[data-sub-label]')!;
   const textEl = host.querySelector<HTMLElement>('[data-sub-text]')!;
   const nextBtn = host.querySelector<HTMLButtonElement>('[data-sub-next]')!;
@@ -158,7 +158,7 @@ export function playSubtitles(
       back();
     }
   };
-  // «›» always goes to the next phrase, even while the current one is still being revealed
+  // «→» always goes to the next phrase, even while the current one is still being revealed
   nextBtn.addEventListener('click', () => {
     if (!destroyed && index < items.length - 1) show(index + 1);
   });

@@ -1,7 +1,12 @@
 import { domToPng } from 'modern-screenshot';
 import { moscowDateTimeLabel, receiptFilename } from './moscow-time';
 import type { ReceiptData } from './receipt-types';
-import { formatCaughtLine, receiptScoreLine } from './receipt-text';
+import {
+  RECEIPT_STATUS_LABEL,
+  formatCaughtLine,
+  receiptScoreLine,
+  receiptStatus,
+} from './receipt-text';
 import { bindRussianTypography } from './typography';
 
 /** Switch renderer with one constant. Fallback is Canvas 2D. */
@@ -20,40 +25,74 @@ export interface ReceiptBlobResult {
   readonly widthPx: number;
 }
 
+const ROMAN = ['I', 'II', 'III', 'IV'] as const;
+
 export function buildReceiptElement(data: ReceiptData): HTMLElement {
   const root = document.createElement('div');
-  root.className = 'receipt receipt--short';
+  root.className = 'receipt receipt--ticket';
   root.setAttribute('data-receipt', 'true');
 
-  const head = document.createElement('p');
-  head.className = 'receipt__head';
-  head.textContent = bindRussianTypography(`Ботобар · чек № ${data.checkNo}`);
+  const brand = document.createElement('h2');
+  brand.className = 'receipt__brand';
+  brand.textContent = 'БОТОБАР';
+
+  const sub = document.createElement('p');
+  sub.className = 'receipt__sub';
+  sub.textContent = bindRussianTypography(`чек № ${data.checkNo} · смена закрыта`);
 
   const meta = document.createElement('p');
   meta.className = 'receipt__meta';
   meta.textContent = bindRussianTypography(moscowDateTimeLabel(data.createdAtMs));
 
-  const list = document.createElement('div');
-  list.className = 'receipt__lines';
+  const hr1 = document.createElement('hr');
+  hr1.className = 'receipt__rule';
+
+  const list = document.createElement('ul');
+  list.className = 'receipt__orders';
   for (const item of data.caught) {
-    const p = document.createElement('p');
-    p.textContent = bindRussianTypography(formatCaughtLine(item));
-    list.append(p);
+    const li = document.createElement('li');
+    li.className = 'receipt__order';
+    if (receiptStatus(item) === 'hint') li.classList.add('is-hint');
+    const name = document.createElement('span');
+    name.textContent = bindRussianTypography(
+      `${ROMAN[item.orderId - 1] ?? item.orderId} ${item.cause}`,
+    );
+    const st = document.createElement('i');
+    st.textContent = RECEIPT_STATUS_LABEL[receiptStatus(item)];
+    li.append(name, st);
+    list.append(li);
   }
 
-  const score = document.createElement('p');
-  score.className = 'receipt__score';
-  score.textContent = bindRussianTypography(receiptScoreLine(data));
+  const hr2 = document.createElement('hr');
+  hr2.className = 'receipt__rule';
+
+  const tot = document.createElement('div');
+  tot.className = 'receipt__tot';
+  const totLabel = document.createElement('span');
+  totLabel.textContent = bindRussianTypography('С первого раза');
+  const totVal = document.createElement('b');
+  totVal.textContent = `${data.firstTryCount} из 4`;
+  tot.append(totLabel, totVal);
+
+  const hr3 = document.createElement('hr');
+  hr3.className = 'receipt__rule';
 
   const bartender = document.createElement('p');
-  bartender.className = 'receipt__meta';
-  bartender.textContent = bindRussianTypography('Бармен: Ефим');
+  bartender.className = 'receipt__served';
+  bartender.innerHTML = `<span>${bindRussianTypography('Подал:')}</span><b>${bindRussianTypography('Бармен: Ефим')}</b>`;
+
+  const note = document.createElement('p');
+  note.className = 'receipt__note';
+  note.textContent = bindRussianTypography('Реплики написаны заранее · живого AI нет');
+
+  const bar = document.createElement('div');
+  bar.className = 'receipt__barcode';
+  bar.setAttribute('aria-hidden', 'true');
 
   const foot = document.createElement('p');
   foot.className = 'receipt__foot';
   const a = document.createElement('a');
   a.href = data.repoUrl;
-  // <wbr> after slashes lets a narrow phone break the URL at "/" instead of mid-word
   data.repoUrl.split(/(?<=\/)/).forEach((part, i) => {
     if (i > 0) a.append(document.createElement('wbr'));
     a.append(part);
@@ -62,8 +101,8 @@ export function buildReceiptElement(data: ReceiptData): HTMLElement {
   a.target = '_blank';
   foot.append(a);
 
-  root.append(head, meta, list, score, bartender, foot);
-  for (const line of [head, meta, ...Array.from(list.children), score, bartender, foot]) {
+  root.append(brand, sub, meta, hr1, list, hr2, tot, hr3, bartender, note, bar, foot);
+  for (const line of [brand, sub, meta, ...Array.from(list.children), tot, bartender, note, foot]) {
     line.setAttribute('data-line', '');
   }
   return root;

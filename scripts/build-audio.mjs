@@ -111,15 +111,17 @@ render(
   64,
 );
 
-// door (v7): a real wooden door opening (LampEight, CC0, first 2.85 s) + the shop-door bell (3bagbrew, CC0)
-// starting 0.35 s later, when the door is already moving. Raw files: _incoming/v7/raw/{door_lampeight,bell_3bagbrew}.mp3
+// door (v8): wooden door (LampEight, CC0) + shop bell (bigspamtonfan69, CC0, silence trimmed).
+// Raw: _incoming/v7/raw/door_lampeight.mp3 + _incoming/v8/raw/door_bell.mp3 (from botobar_v8_pack).
 const RAW7 = join(ROOT, '_incoming', 'v7', 'raw');
+const RAW8 = join(ROOT, '_incoming', 'v8', 'raw');
 render(
   'door',
-  ['-i', join(RAW7, 'door_lampeight.mp3'), '-i', join(RAW7, 'bell_3bagbrew.mp3')],
+  ['-i', join(RAW7, 'door_lampeight.mp3'), '-i', join(RAW8, 'door_bell.mp3')],
   [
     '[0:a]atrim=0:2.85,asetpts=PTS-STARTPTS,afade=t=out:st=2.45:d=0.4[d]',
-    '[1:a]atrim=0:3.0,asetpts=PTS-STARTPTS,volume=0.55,adelay=350|350,afade=t=out:st=2.8:d=0.6[b]',
+    // preview has ~0.62 s of silence up front — cut it, match loudness to the door, start with the creak
+    '[1:a]atrim=0.62:3.6,asetpts=PTS-STARTPTS,volume=0.85,adelay=320|320,afade=t=out:st=2.6:d=0.5[b]',
     '[d][b]amix=inputs=2:duration=longest:normalize=0[all]',
   ].join(';'),
   'all',

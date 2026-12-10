@@ -260,4 +260,69 @@ summary:focus-visible {
   .how-wrap {
     padding: 16px 12px 40px;
   }
+
+  /* keep the toast above the action plaques, not on top of them */
+  .status-toast {
+    bottom: auto;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
+
+.how-theme {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.how-theme button {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: 600 14px/1 var(--font-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  min-height: 36px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.how-theme button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.how-wrap[data-theme='dark'] {
+  --paper: #140d08;
+  --ink: #f3e6cf;
+  --muted: #c2b292;
+  --line: rgba(201, 161, 90, 0.35);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.how-wrap[data-theme='light'] {
+  --paper: #ecece6;
+  --ink: #111110;
+  --muted: #5c5c56;
+  --line: rgba(17, 17, 16, 0.18);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .how-wrap[data-theme='system'] {
+    --paper: #140d08;
+    --ink: #f3e6cf;
+    --muted: #c2b292;
+    --line: rgba(201, 161, 90, 0.35);
+    background: var(--paper);
+    color: var(--ink);
+  }
 }

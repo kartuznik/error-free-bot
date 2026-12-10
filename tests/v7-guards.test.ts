@@ -150,7 +150,7 @@ describe('v7 · receipt statuses', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// subtitles: no auto-advance, «›» under the text, never wraps
+// subtitles: no auto-advance, «→» under the text, never wraps
 // ---------------------------------------------------------------------------------------------
 
 describe('v7 · subtitles', () => {
@@ -161,15 +161,18 @@ describe('v7 · subtitles', () => {
     expect(sub).not.toMatch(/READ_MS_PER_CHAR|READ_MIN_MS|dwell|pointerenter|focusin/i);
   });
 
-  it('«›» is a button under the text, centred, on one line', () => {
+  it('the continue control is an arrow under the text, no box, on one line', () => {
     expect(sub).toContain('data-sub-next');
-    expect(sub).toContain('>›<');
+    expect(sub).toContain('→');
+    expect(sub).not.toContain('›');
     const block = css.slice(css.indexOf('.sub__next {'), css.indexOf('.sub__next:hover'));
-    expect(block).toMatch(/margin: 6px auto 0/);
+    expect(block).toMatch(/margin: 4px auto 0/);
     expect(block).toMatch(/white-space: nowrap/);
+    expect(block).toMatch(/border:\s*0/);
+    expect(block).toMatch(/background:\s*transparent/);
   });
 
-  it('the last phrase has no «›» (it hangs until the guest answers)', () => {
+  it('the last phrase has no continue arrow (it hangs until the guest answers)', () => {
     expect(sub).toMatch(/nextBtn\.hidden = isLast/);
   });
 });
@@ -208,9 +211,10 @@ describe('v7 · menu-style buttons', () => {
     expect(css).toMatch(/\.plaque--opt\.is-wrong[\s\S]*?text-decoration: line-through/);
   });
 
-  it('buttons are dark with a thin brass frame and tracked capitals', () => {
+  it('buttons are dark without a frame and with tracked capitals', () => {
     const plaque = css.slice(css.indexOf('.plaque {'), css.indexOf('.plaque[hidden]'));
-    expect(plaque).toMatch(/border: 1px solid var\(--brass\)/);
+    expect(plaque).toMatch(/border:\s*0/);
+    expect(plaque).not.toMatch(/border: 1px solid var\(--brass\)/);
     expect(plaque).toMatch(/text-transform: uppercase/);
     expect(plaque).toMatch(/letter-spacing: 0\.16em/);
     expect(plaque).not.toMatch(/gradient/);
@@ -244,7 +248,7 @@ describe('v7 · mumble and door', () => {
     for (const ext of ['webm', 'mp3']) expect(existsSync(join(ROOT, `public/audio/door.${ext}`))).toBe(true);
     const credits = read('CREDITS.md');
     expect(credits).toContain('https://freesound.org/people/LampEight/sounds/402464/');
-    expect(credits).toContain('https://freesound.org/people/3bagbrew/sounds/57743/');
+    expect(credits).toContain('https://freesound.org/people/bigspamtonfan69/sounds/726253/');
   });
 });
 

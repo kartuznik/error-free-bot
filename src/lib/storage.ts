@@ -6,7 +6,15 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+/** Legacy key — cleared on load so old visits never restore a shift. */
 export const STORAGE_KEY = 'botobar:session:v3';
+
+declare global {
+  interface Window {
+    /** One-shot seed for Playwright: set before the app mounts, then deleted. */
+    __BOTOBAR_SEED__?: SessionState;
+  }
+}
 
 export function resolveKeyValueStorage(
   storageProvider?: () => KeyValueStorage | null,
@@ -28,65 +36,45 @@ export function resolveKeyValueStorage(
   return null;
 }
 
-function isSession(data: unknown): data is SessionState {
-  if (typeof data !== 'object' || data === null) return false;
-  const rec = data as Record<string, unknown>;
-  return (
-    rec.schemaVersion === 3 &&
-    typeof rec.progress === 'object' &&
-    rec.progress !== null &&
-    typeof rec.entered === 'boolean'
-  );
+function clearLegacy(storage: KeyValueStorage | null): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(STORAGE_KEY);
+    storage.removeItem('botobar:session:v2');
+    storage.removeItem('botobar:session:v1');
+  } catch {
+    // ignore
+  }
 }
 
+/**
+ * Progress is memory-only (v8): a refresh always starts at the entrance.
+ * Playwright may pass a one-shot `window.__BOTOBAR_SEED__` before mount.
+ */
 export function loadSession(
   storageProvider?: () => KeyValueStorage | null,
 ): SessionState {
   const storage = resolveKeyValueStorage(storageProvider);
-  if (storage) {
-    try {
-      const raw = storage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        // «Вошёл» живёт только в памяти страницы: каждая загрузка начинается с фасада.
-        if (isSession(parsed)) return { ...parsed, entered: false };
-      }
-    } catch {
-      // fall through
-    }
+  clearLegacy(storage);
+  if (typeof window !== 'undefined' && window.__BOTOBAR_SEED__) {
+    const seeded = window.__BOTOBAR_SEED__;
+    delete window.__BOTOBAR_SEED__;
+    return seeded;
   }
   return createSession();
 }
 
+/** No persistence: the shift dies with the tab. */
 export function saveSession(
-  state: SessionState,
-  storageProvider?: () => KeyValueStorage | null,
+  _state: SessionState,
+  _storageProvider?: () => KeyValueStorage | null,
 ): boolean {
-  const storage = resolveKeyValueStorage(storageProvider);
-  if (!storage) return false;
-  try {
-    // `entered` stays in the schema for old saves, but is never stored as true
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...state, entered: false }));
-    return true;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export function resetSession(
   storageProvider?: () => KeyValueStorage | null,
 ): SessionState {
-  const next = createSession(Date.now(), false);
-  const storage = resolveKeyValueStorage(storageProvider);
-  if (storage) {
-    try {
-      storage.removeItem(STORAGE_KEY);
-      storage.removeItem('botobar:session:v2');
-      storage.removeItem('botobar:session:v1');
-    } catch {
-      // ignore
-    }
-  }
-  saveSession(next, storageProvider);
-  return next;
+  clearLegacy(resolveKeyValueStorage(storageProvider));
+  return createSession(Date.now(), false);
 }

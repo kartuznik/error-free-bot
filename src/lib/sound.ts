@@ -14,11 +14,12 @@ let on = false;
 let scene: Scene = 'street';
 const listeners = new Set<() => void>();
 
+/** v8: sound is on by default; only an explicit «off» sticks. */
 function readPref(): boolean {
   try {
-    return window.localStorage.getItem(KEY) === 'on';
+    return window.localStorage.getItem(KEY) !== 'off';
   } catch {
-    return false;
+    return true;
   }
 }
 

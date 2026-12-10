@@ -146,12 +146,10 @@ export async function seedStage(page: Page, stage: StageName): Promise<string> {
     hash = '#/final';
   }
 
-  await page.addInitScript(
-    ({ key, value }) => {
-      localStorage.setItem(key, JSON.stringify(value));
-    },
-    { key: STORAGE_KEY, value: state },
-  );
+  await page.addInitScript((value) => {
+    // memory-only progress (v8): one-shot seed before the app mounts
+    (window as unknown as { __BOTOBAR_SEED__: unknown }).__BOTOBAR_SEED__ = value;
+  }, state);
 
   return hash;
 }
@@ -205,12 +203,9 @@ export async function seedOrder(
     startedAtMs: Date.now(),
     billPlayed: false,
   };
-  await page.addInitScript(
-    ({ key, value }) => {
-      localStorage.setItem(key, JSON.stringify(value));
-    },
-    { key: STORAGE_KEY, value: state },
-  );
+  await page.addInitScript((value) => {
+    (window as unknown as { __BOTOBAR_SEED__: unknown }).__BOTOBAR_SEED__ = value;
+  }, state);
   return `#/order/${orderId}`;
 }
 

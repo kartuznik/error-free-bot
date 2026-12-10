@@ -11,8 +11,8 @@
 | `rain.webm` / `rain.mp3` | Raining on roof | Duasun | https://freesound.org/people/Duasun/sounds/468024/ | Фрагмент 23.6 с, бесшовная петля (кроссфейд 1.5 с), нормализация громкости, ~22 с |
 | `bar.webm` / `bar.mp3` | General Chatter In Bar | squareal | https://freesound.org/people/squareal/sounds/237398/ | Фрагмент 26 с (с 70-й секунды, без пиков), бесшовная петля (кроссфейд 2 с), нормализация, ~24 с |
 | `glass.webm` / `glass.mp3` | Glasses Clinking | danhelbling | https://freesound.org/people/danhelbling/sounds/272384/ | 4 отдельных звона по 2.4 с, склеены в один файл-спрайт |
-| `door.webm` / `door.mp3` | Door Open Close Heavy Wooden Medium Creak Seal Theatre (деревянная дверь, v7) | LampEight | https://freesound.org/people/LampEight/sounds/402464/ | Первые 2.85 с (дверь открывается), затухание в конце |
-| `door.webm` / `door.mp3` | shop_door_bell.wav (колокольчик над дверью, v7) | 3bagbrew | https://freesound.org/people/3bagbrew/sounds/57743/ | Первые 3 с, тише на 5 дБ, вступает через 0.35 с после начала двери; обе дорожки смешаны в один файл `door` |
+| `door.webm` / `door.mp3` | Door Open Close Heavy Wooden Medium Creak Seal Theatre (деревянная дверь) | LampEight | https://freesound.org/people/LampEight/sounds/402464/ | Первые 2.85 с (дверь открывается), затухание в конце |
+| `door.webm` / `door.mp3` | door_bell.mp3 (колокольчик над дверью, v8) | bigspamtonfan69 | https://freesound.org/people/bigspamtonfan69/sounds/726253/ | CC0; превью Freesound; тишина в начале ~0.62 с обрезана; громкость выровнена под дверь; вступает с задержкой ~0.32 с; обе дорожки смешаны в один файл `door` |
 
 Кодирование: Opus в WebM (основной формат) и MP3 (запасной для браузеров без Opus). Инструмент: ffmpeg через devDependency `ffmpeg-static`.
 
@@ -23,7 +23,7 @@
 | Шрифт | Начертание | Где используется | Источник | Лицензия |
 |---|---|---|---|---|
 | Literata | 400 | Субтитры бармена, текст страницы «Как это сделано», чек | [Google Fonts](https://fonts.google.com/specimen/Literata) | OFL 1.1, текст в `public/fonts/OFL-Literata.txt` |
-| Literata | 600 | Кнопки: тёмные, с латунной рамкой, капитель в разрядку (v7) | [Google Fonts](https://fonts.google.com/specimen/Literata), статический woff2 из @fontsource | OFL 1.1, текст в `public/fonts/OFL-Literata.txt` |
+| Literata | 600 | Кнопки: тёмные, без рамки, капитель в разрядку (v8) | [Google Fonts](https://fonts.google.com/specimen/Literata), статический woff2 из @fontsource | OFL 1.1, текст в `public/fonts/OFL-Literata.txt` |
 | Manrope | 600 | Подписи («Заказ N из 4», «БАРМЕН»), заголовки, шапка чека | [Google Fonts](https://fonts.google.com/specimen/Manrope) | OFL 1.1, текст в `public/fonts/OFL-Manrope.txt` |
 
 Шрифты Inter, Inter Tight и JetBrains Mono из прошлых версий удалены: чек и страница «Как это сделано» теперь набраны Literata и Manrope.
@@ -36,12 +36,19 @@
 
 Статичные jpg и короткие петли webm/mp4 для сцены бара. Для каждого файла ниже — инструмент, которым он сделан. Где источник в `AI_WORKLOG.md` и `docs/` не указан, стоит «недоступно». Лицензии и условия сторонних сервисов здесь не пересказываются: они зависят от тарифа и правил сервиса на момент генерации.
 
-### Цикл ожидания с пустым бокалом (v7)
+### Цикл ожидания с пустым бокалом (v8, установлено)
 
 | Файл | Инструмент / цепочка |
 |---|---|
-| `final_1280.jpg`, `final_1280.webm`, `final_1280.mp4` | Кадр отредактирован в чате Qwen; оживлён на [wan.video](https://wan.video) (бесплатный план); водяные знаки убраны; петля «вперёд-назад» собрана в ffmpeg. То же содержимое, что в `botobar_idle_v2.zip` (сверка SHA-256 на этапе 13). |
-| `final_m.jpg`, `final_m.webm`, `final_m.mp4` | Та же цепочка, мобильный кадр. |
+| `final_1280.jpg`, `final_1280.webm`, `final_1280.mp4` | Исходник `loop/idle_forward_3s.mp4` из `botobar_v8_pack` (Qwen → [wan.video](https://wan.video), 3 с @ 24 fps с дублями). Дубли убраны отбором кадров (порог PSNR &lt; 40 к последнему оставленному) → 44 уникальных кадра, **~14.67 fps**, длительность 3 с без изменения скорости и без `minterpolate`. Петля: xfade конца в начало 0.4 с (без ping-pong). Scale `lanczos` + лёгкий `unsharp` (5:5:0.6); финальный encode desktop 1280×720 webm+mp4+jpg (x264 CRF 23 / VP9 CRF 36, постер q=2 — влезает в лимит `dist/bar` 4.5 MiB). Real-ESRGAN не использовался. |
+| `final_m.jpg`, `final_m.webm`, `final_m.mp4` | Та же цепочка; мобильный кадр 480×480 (crop по центру; x264 CRF 23 / VP9 CRF 38). |
+
+### Подача чека (v8)
+
+| Файл | Инструмент / цепочка |
+|---|---|
+| `bill_1280.webm` / `.mp4`, `bill_m.webm` / `.mp4` | `G_bill_slide_v3` из `botobar_v8_pack` (раунд G): бармен кладёт счёт, тряпка на месте. Один исходник на desktop и mobile. |
+| `bill_end_1280.jpg`, `bill_end_m.jpg` | `F_bill_end_desktop/mobile.jpg` из того же пакета — конечный кадр-фон после ролика. |
 
 ### Остальные файлы сцены
 
@@ -52,7 +59,5 @@
 | `no_1280.jpg` / `.webm` / `.mp4`, `no_m.jpg` / `.webm` / `.mp4` | недоступно |
 | `hint_1280.jpg` / `.webm` / `.mp4`, `hint_m.jpg` / `.webm` / `.mp4` | недоступно |
 | `yes_1280.jpg` / `.webm` / `.mp4`, `yes_m.jpg` / `.webm` / `.mp4` | недоступно |
-| `bill_1280.webm` / `.mp4`, `bill_m.webm` / `.mp4` | недоступно |
-| `bill_end_1280.jpg`, `bill_end_m.jpg` | недоступно |
 
-Файлы попали в репозиторий пакетами ассетов (`botobar_cursor_pack` / v4 / `botobar_idle_v2`); подробной цепочки генерации для сцен кроме ожидания с пустым бокалом в журнале нет.
+Файлы попали в репозиторий пакетами ассетов (`botobar_cursor_pack` / v4 / `botobar_idle_v2` / `botobar_v8_pack`); подробной цепочки генерации для сцен кроме ожидания и чека в журнале нет.
